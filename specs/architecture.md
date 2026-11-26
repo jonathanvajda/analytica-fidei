@@ -162,9 +162,12 @@ There is no silent storage fallback advertised as a successful persistent save.
    dependency from coordinates alone. Add coherent parent/child movement and keyboard
    equivalents after the underlying nested layout constraints are stable.
 
-1. Identify the actual SBLGNT input files and release/license manifests. Build corpus
-   loaders and a coverage-aware edition registry using the shared Greek and OSHB
-   profiles; add passage navigation and multiple analysis documents per project.
+1. Extend edition identity with `corpusFamily` and `bookRegistry`, then group the picker
+   by language → corpus family → edition. `grc/gnt` and `grc/lxx` are distinct selectable
+   families with independent canons, references, token IDs, and annotation coverage.
+   Retain the pinned SBLGNT GNT baseline; intake a pinned Rahlfs-derived LXX package,
+   eBible `eng-kjv2006`, and local OSHB through coverage-aware corpus loaders. Add passage
+   navigation and multiple analysis documents per project.
 2. Establish a canonical RDF/JSON-LD mapping and migrations before promising export
    interoperability. Integrate shared project/artifact infrastructure through the
    repository boundary when analysis documents become workspace artifacts.
@@ -184,6 +187,13 @@ Initial requirement coverage is partial: UR-01/04 (local projects), UR-08/09/10/
 authoring foundation for UR-81, basic connective-anchor authoring for UR-82, and the contiguous/laminar
 constraints of UR-72–76. Model support without an authoring UI is not counted as a
 complete requirement.
+
+UR-61 now distinguishes language, corpus family, and edition identity in the validated
+edition model. The edition picker groups entries by language and corpus family; the bundled
+SBLGNT declares `grc/gnt` and the `gnt-27-v1` book registry. Selected passages and saved
+projects retain both identities, while older imported corpora remain usable with explicit
+`unspecified`/`provider-defined` compatibility values. LXX and English datasets still need
+to pass intake before their editions can be offered.
 
 UR-38 now has a connected-argument inspection mode. Starting from a focused
 relationship, it highlights all propositions and semantic edges in that connected

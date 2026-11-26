@@ -2,6 +2,7 @@ import { createLinguisticSource } from '../vendor/linguistic-adapters/index.js';
 import { adaptProfiledUnit } from './linguistic-profiles.js';
 
 const PROFILES = new Set(['records', 'sblgnt-records', 'oshb-words']);
+const IDENTITY = /^[a-z0-9][a-z0-9._-]*$/i;
 
 /** Canonical UTF-8 bytes for checksumming versioned text assets.
  * Git may materialize LF files as CRLF on Windows; line-ending representation is
@@ -23,14 +24,19 @@ export function canonicalizeEditionTextBytes(input) {
  * @returns {object} Detached, portable descriptor.
  */
 export function normalizeEditionDescriptor(value) {
-  if (!value || typeof value.id !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/i.test(value.id) ||
+  if (!value || typeof value.id !== 'string' || !IDENTITY.test(value.id) ||
     typeof value.title !== 'string' || !value.title.trim() || !PROFILES.has(value.profile ?? 'records')) throw new Error('Invalid edition descriptor.');
+  if (value.corpusFamily !== undefined && (typeof value.corpusFamily !== 'string' || !IDENTITY.test(value.corpusFamily)))
+    throw new Error('An edition corpus family must be a stable identifier.');
+  if (value.bookRegistry !== undefined && (typeof value.bookRegistry !== 'string' || !IDENTITY.test(value.bookRegistry)))
+    throw new Error('An edition book registry must be a stable identifier.');
   const source = createLinguisticSource(value.source);
   if (!source.referenceScheme) throw new Error('An edition requires an explicit reference scheme.');
   if (!Array.isArray(value.resources) || !value.resources.length || value.resources.some(resource =>
     !resource || typeof resource.kind !== 'string' || typeof resource.license !== 'string' || !resource.license.trim() ||
     typeof resource.attribution !== 'string' || !resource.attribution.trim())) throw new Error('Record the license and attribution of edition resources.');
   return { id: value.id, title: value.title.trim(), source, profile: value.profile ?? 'records',
+    corpusFamily: value.corpusFamily ?? 'unspecified', bookRegistry: value.bookRegistry ?? 'provider-defined',
     resources: structuredClone(value.resources),
     ...(value.glossLanguage ? { glossLanguage: value.glossLanguage } : {}),
     ...(value.morphologyScheme ? { morphologyScheme: value.morphologyScheme } : {}),
@@ -117,6 +123,7 @@ export function selectEditionPassage(edition, book, { chapter, start, end }) {
   if (verses.length !== end - start + 1) throw new Error('This edition has no supplied record for part of the selected range.');
   const display = `${book.name} ${chapter}:${start}${end === start ? '' : `–${end}`}`;
   return { source: structuredClone(edition.source), profile: edition.profile, fields: edition.fields ?? {},
+    corpusFamily: edition.corpusFamily, bookRegistry: edition.bookRegistry,
     ...(edition.glossLanguage ? { glossLanguage: edition.glossLanguage } : {}),
     ...(edition.morphologyScheme ? { morphologyScheme: edition.morphologyScheme } : {}),
     unitKey: `${book.id}.${chapter}.${start}-${end}`, reference: { book: book.id, chapter, start, end, display },

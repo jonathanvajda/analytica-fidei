@@ -63,7 +63,7 @@ requiring the user to construct every clause and role manually.
 
 Required outcomes:
 
-1. Load Greek token metadata and syntax against the exact working-edition token IDs.
+1. Choose Greek New Testament or Septuagint/Greek Old Testament, then load token metadata and syntax against the exact selected edition's token IDs.
 2. Propose clauses, constituents, roles, dependencies, verbal features, and connective cues.
 3. Accept, edit, reject, restore, and visibly bulk-review compatible proposal sets.
 4. Preserve provider, dataset, version, source record, confidence, and review status.
@@ -98,9 +98,15 @@ Priority meanings in this section are acquisition priorities:
 
 ### 3.1 Greek packages
 
+Greek New Testament and Septuagint resources are separate corpus families that happen to
+share the `grc` language tag. Every package and edition descriptor must additionally declare
+`corpusFamily` (`gnt` or `lxx` initially), an exact book registry/canon, and its own reference
+scheme. The UI selection order is language → corpus family → edition → passage.
+
 | Priority | Package to obtain | Minimum required contents | Capabilities unlocked | Related URs |
 | --- | --- | --- | --- | --- |
-| A0 | Exact Greek working text release | Edition ID, release/version, canonical text, book/chapter/verse references, stable provider token IDs or a reproducible tokenizer | Stable analysis basis and dataset joining | UR-02, UR-03, UR-08, UR-14, UR-61, UR-66 |
+| A0 | Exact Greek New Testament release | `gnt` corpus identity, edition ID, release/version, 27-book registry, canonical text, references, stable provider token IDs or a reproducible tokenizer | Stable GNT analysis basis and dataset joining | UR-02, UR-03, UR-08, UR-14, UR-61, UR-66 |
+| A0 | Exact Septuagint/Greek OT release | `lxx` corpus identity, edition/revision, explicit canon and alternate-book policy, Greek versification, canonical text, stable token IDs, and MT/English reference mappings kept separate | Stable LXX analysis without conflating it with GNT or MT | UR-02, UR-03, UR-08, UR-14, UR-61, UR-66 |
 | A0 | Greek token annotations | Exact token linkage, lemma, part of speech, morphology scheme and raw code, preferably lexical references; explicit missing values | Word inspection, finite-verb landmarks, morphology-aware rules | UR-11, UR-17, UR-43, UR-51, UR-52, UR-85 |
 | A0 | Greek syntactic parse | Clause spans, constituent spans, subjects, predicates, objects, dependencies, coordination/subordination, verbal features, source record IDs | Draft sentence flow and grammatical proposal review | UR-15–21, UR-23–28, UR-52, UR-83 |
 | A0 | Greek connective lexicon/rules | Form and preferably lemma; cue class; possible functions; construction/applicability conditions; exclusions; scope guidance; evidence/source | Draft connective and discourse-function cues | UR-17, UR-33, UR-82, UR-84, UR-85 |
@@ -112,11 +118,26 @@ application tokenization, but its registry declares lemma, morphology, gloss, an
 coverage unavailable. Any Greek annotation or syntax package must therefore either use
 the same provider tokens or include an explicit mapping to them.
 
+The adopted GNT text baseline remains the bundled SBLGNT release (CC BY 4.0). STEPBible
+TAGNT (CC BY 4.0) is the preferred first morphology/lemma/lexical-mapping intake candidate,
+but its amalgamated critical and variant representation must be mapped explicitly to the
+selected SBLGNT tokens rather than treated as the edition itself. MorphGNT is a useful
+alternative, but its annotations are CC BY-SA and therefore require a separate distribution
+decision.
+
+For the LXX, the preferred intake candidate is a pinned public-domain Rahlfs 1935-derived
+text plus a CC BY 4.0 morphology package. OpenScriptorium `lxx-morph` currently fits that
+description and includes token provenance, but must pass D0–D4 validation before adoption.
+The older Open Scriptures lemma files already present in the sibling Logamar repository are
+a useful joining/lexical resource, not by themselves a complete, sufficiently documented
+LXX edition. Swete, alternate recensions, and later LXX editions may be added as independent
+editions; they must not silently replace the baseline.
+
 ### 3.2 English packages
 
 | Priority | Package to obtain | Minimum required contents | Capabilities unlocked | Related URs |
 | --- | --- | --- | --- | --- |
-| A0 for Release C | Exact English/KJV-family text | Exact edition and revision, jurisdiction-aware rights statement, text, reference scheme, stable token IDs | English working analysis | UR-02, UR-03, UR-08, UR-14, UR-61, UR-66 |
+| A0 for Release C | KJV 1769 baseline | Exact standardized revision, jurisdiction-aware rights statement, text, reference scheme, stable token IDs, italics/added-word policy, and Strong's-tag provenance | English working analysis | UR-02, UR-03, UR-08, UR-14, UR-61, UR-66 |
 | A1 | English token annotations | Lemmas where supplied, POS, morphology/features, punctuation policy, stable linkage | Landmarks and English-specific grammatical assistance | UR-11, UR-17, UR-43, UR-51, UR-52, UR-85 |
 | A1 | English syntactic parse | Clauses, phrases, dependencies, roles, coordination, verbal features, provider record IDs | Draft English sentence-flow analysis | UR-15–21, UR-52, UR-83 |
 | A1 | English connective lexicon/rules | Single- and multiword cues, functions, ambiguity, construction conditions, exclusions | Better cues for “therefore,” “because,” “in order that,” and similar expressions | UR-82, UR-84 |
@@ -124,6 +145,16 @@ the same provider tokens or include an explicit mapping to them.
 
 An English translation is not a Greek gloss dataset. An English parse is not evidence for
 Greek syntax unless an explicit alignment supports a separately reviewable suggestion.
+
+The adopted English baseline is eBible.org `eng-kjv2006`: standardized KJV 1769,
+protocanon, public domain outside the United Kingdom, with Strong's numbers supplied. Its
+exact acquired archive, checksum, marker policy, and UK Crown-patent notice must pass intake
+before bundling. The scraped KJV files in the sibling Logamar repository are not the
+provenance baseline. Additional English translations are edition-registry options rather
+than replacements. A modern edition such as NET may be supported when its exact license
+permits the intended distribution, but it is not the default because its copyrighted text
+and notes introduce more restrictive licensing and do not replace original-language
+morphology or explicit alignment.
 
 ### 3.3 Hebrew and Aramaic packages
 
@@ -139,9 +170,16 @@ Greek syntax unless an explicit alignment supports a separately reviewable sugge
 | A2 | Greek–Hebrew reference/alignment resources | Explicit scope and mapping semantics; never inferred from verse equality alone | Carefully scoped cross-canonical comparison | UR-49, UR-63–65 |
 | A1 | Hebrew-capable font package | Exact font files, version, license, redistribution and web-embedding permission | Reliable shaping and exports | UR-66, UR-71 |
 
-WLC/OSHB-related sources are candidates identified in `DA-Spec_001.md`; selection and
-redistribution are not approved merely by naming those projects. Text, morphology,
-lemmas, syntax, and fonts may have different licenses and must be reviewed separately.
+The Open Scriptures Hebrew Bible (`openscriptures/morphhb`) is approved as the initial
+Hebrew text-and-morphology source. The acquired revision is commit
+`db6c5c9b46b8f39346f10915ddb1a70dcd429901` (2026-11-14). Its WLC text is identified as
+public domain; its lemma and morphology annotations are CC BY 4.0. Redistribution,
+adaptation, and commercial use are acceptable provided the application includes the
+required attribution: “Original work of the Open Scriptures Hebrew Bible available at
+https://github.com/openscriptures/morphhb”. The repository's `LICENSE.md` and source
+revision must be retained with generated assets. This approval does not extend to a
+different Westminster/Groves syntax package, alignment, glosses, or Hebrew font; each
+still requires an independent intake decision.
 
 ### 3.4 Reference, alignment, and display packages
 
@@ -226,10 +264,12 @@ Each dataset should arrive with, or be wrapped by, a small manifest such as:
   "version": "exact-release-or-checksum",
   "kind": "syntax",
   "language": "grc",
+  "corpusFamily": "gnt",
   "edition": {
     "sourceId": "sblgnt",
     "version": "exact-working-edition-version",
-    "referenceScheme": "identified-scheme"
+    "referenceScheme": "identified-scheme",
+    "bookRegistry": "gnt-27-v1"
   },
   "files": [
     { "path": "data.json", "sha256": "...", "format": "provider-schema-v1" }

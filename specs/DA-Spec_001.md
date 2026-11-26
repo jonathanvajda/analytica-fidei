@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | Proposed specification, v0.1; multilingual and discourse-outline requirements added |
 | Application type | Single-page Progressive Web App (PWA) |
-| Working texts | Selectable English translation, SBL Greek New Testament (SBLGNT), and Hebrew source text; WLC with OSHB annotations is a candidate Hebrew source |
+| Working texts | Selectable editions grouped by corpus: English translations, Greek New Testament, Septuagint/Greek Old Testament, and Hebrew/Aramaic Bible; initial baselines are KJV 1769, SBLGNT, and WLC/OSHB, with an exact LXX package still to pass intake |
 | Primary analysis method | Fee-inspired sentence flow, extended with explicit discourse relationships |
 | Canonical data format | JSON-LD / RDF |
 | Exports | JSON-LD, Turtle, Mermaid, SVG, and PNG; priorities are specified in §4.6 |
@@ -44,7 +44,7 @@ Use a three-panel application shell with a collapsible left drawer, a central wo
 
 The preferred renderer combines SVG with native HTML/DOM text. This is a specialized structured-text editor: indentation, alignment, grouping, and word order carry meaning. The semantic layout engine is therefore more important than a general-purpose graph-drawing library. Rendering options and tradeoffs are detailed in §9.
 
-Reuse the existing project-persistence, RDF, and Mermaid adapters where practical. The existing SBLGNT JSON source and the availability of linguistic annotations must be distinguished: that source text is available, while English and Hebrew source packages, alignment coverage, glosses, and morphological annotations must be identified and verified separately. Use edition adapters rather than assuming all texts share a tokenizer, versification, or grammatical annotation scheme.
+Reuse the existing project-persistence, RDF, and Mermaid adapters where practical. The existing SBLGNT JSON source and the availability of linguistic annotations must be distinguished: that source text is available, while English and Septuagint packages, alignment coverage, glosses, and some morphological annotations must be identified and verified separately. Greek is a language, not a sufficient corpus identity: a Greek New Testament and a Septuagint edition both use `grc` but have different collection identities, canons, book registries, versification, textual histories, tokenization, and annotations. Use edition adapters rather than assuming all texts share any of those properties.
 
 ## 3. Proposed user interface
 
@@ -235,11 +235,11 @@ The primary non-crossing outline is specified in §4.9. A language or font chang
 
 ### 4.7 Working editions, supporting languages, and alignment
 
-Users choose a working edition independently from its supporting-language displays. English, Greek, and Hebrew are first-class working-text choices; selecting a language does not imply that all editions, annotations, or alignments are already available.
+Users choose a working edition independently from its supporting-language displays. English, Greek, and Hebrew are first-class working-text languages; selecting Greek next exposes a corpus-family choice such as Greek New Testament or Septuagint, followed by the available editions in that family. Selecting a language or family does not imply that all editions, annotations, or alignments are already available.
 
 | ID | User requirement | Technical capability | Priority |
 | :---: | :--- | :--- | :---: |
-| UR-61 | Choose an English, Greek, or Hebrew edition as the primary working text | An edition registry and source adapters with edition/version IDs, language, reference scheme, dataset provenance, and capability/coverage metadata | TBD |
+| UR-61 | Choose an English, Greek, or Hebrew edition as the primary working text, distinguishing Greek New Testament from Septuagint/Greek Old Testament | An edition registry and source adapters with edition/version IDs, BCP-47 language, corpus-family ID, canon/book registry, reference scheme, dataset provenance, and capability/coverage metadata | TBD |
 | UR-62 | Choose gloss, interlinear, or parallel text independently of the working edition | Separate supporting-display settings and identified source datasets for each language/edition pair | TBD |
 | UR-63 | Highlight corresponding words or phrases across supported texts | Explicit many-to-many alignments between edition-specific ordered token spans, including discontinuous spans | TBD |
 | UR-64 | Switch edition views without losing propositions, relationships, notes, or selection | Stable analysis identities, separate edition anchors, and restoration of the active selection through verified mappings | TBD |
@@ -249,6 +249,8 @@ Users choose a working edition independently from its supporting-language displa
 **Data and interaction constraints**
 
 - An edition’s source tokens are immutable and edition-specific. Preserve supplied stable IDs, or generate stable IDs tied to a particular dataset version; do not identify tokens solely by spelling, position in another edition, or Strong’s number.
+- Language, corpus family, and edition are independent identities. `grc` identifies the language; values such as `gnt` and `lxx` identify corpus families; `sblgnt-1.2` or a pinned Rahlfs-derived package identifies an edition. Do not infer testament, canon, or book availability from `grc` alone.
+- Each edition declares its book registry and canon coverage. Septuagint additions, alternate forms of books, and edition-specific titles remain explicit rather than being forced into a 66-book Protestant ordering.
 - A passage anchor includes a reference scheme. Mapping across schemes or editions may be one-to-many or unresolved; a book/chapter/verse string alone is not a universal identity.
 - A proposition’s edition anchors are separate assertions. Language switching does not imply identical word order, clause boundaries, proposition boundaries, or textual readings across translations.
 - Alignment relates spans on both sides; it is not a required one-to-one lookup. Record its source and review status. Lexical glossing is not automatically a translation alignment.
@@ -354,7 +356,7 @@ For example, a user may move a phrase 12 pixels to the right to improve readabil
 | Entity | Purpose |
 | --- | --- |
 | Passage | Selected biblical textual range |
-| TextEdition | Identified text dataset, version, language, reference scheme, and provenance |
+| TextEdition | Identified text dataset, version, language, corpus family, canon/book registry, reference scheme, and provenance |
 | PassageAnchor | Stable navigation reference with edition-specific mappings |
 | Token | Word or other token in the source edition |
 | Morpheme | Provider-supplied subword unit linked to its source word |
@@ -1009,7 +1011,7 @@ The original draft quoted Biblearc pricing of approximately $8.99/month or $89.9
 
 These references identify candidate sources discussed during requirements development. They do not imply that complete interlinear alignment, glossing, or annotation coverage is already available, or that every distributed file shares the same license.
 
-- [Open Scriptures Hebrew Bible: source, lemma/morphology, identifiers, and normalization notes](https://github.com/openscriptures/morphhb). The project distinguishes public-domain WLC text from CC BY 4.0 lemma/morphology annotations. Verify the exact supplied package and attribution.
+- [Open Scriptures Hebrew Bible: source, lemma/morphology, identifiers, and normalization notes](https://github.com/openscriptures/morphhb). Approved initial Hebrew text-and-morphology source at commit `db6c5c9b46b8f39346f10915ddb1a70dcd429901`: public-domain WLC text plus CC BY 4.0 lemma/morphology annotations. Distributions must credit “Original work of the Open Scriptures Hebrew Bible available at https://github.com/openscriptures/morphhb”, retain the source revision and license notice, and avoid NFC normalization as directed by the provider.
 - [SBL biblical fonts](https://www.sbl-site.org/resources/fonts/). SBL Hebrew is a font; select and identify the Hebrew text edition separately, and verify font-use/embedding permissions independently.
 - [World English Bible project](https://worldenglish.bible/). A candidate public-domain English source; identify the selected edition and version and verify available alignment/annotation packages separately.
 

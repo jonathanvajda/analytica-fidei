@@ -9,6 +9,7 @@ const digest = async bytes => createHash('sha256').update(new Uint8Array(bytes))
 const text = 'TITLE\nJohn 1:1\tἘν ἀρχῇ ἦν ὁ λόγος. \nJohn 1:2\tοὗτος ἦν.  \nJohn 1:4\tζωὴ ἦν.\n';
 const book = () => parseSblgntBookText(text, { id: 'John', name: 'John' });
 const descriptor = () => normalizeEditionDescriptor({ id: 'fixture', title: 'Test edition', profile: 'sblgnt-records',
+  corpusFamily: 'gnt', bookRegistry: 'gnt-27-v1',
   source: { sourceId: 'fixture', version: '1', language: 'grc', referenceScheme: 'fixture' },
   resources: [{ kind: 'text', license: 'test-fixture', attribution: 'Synthetic fixture' }] });
 
@@ -77,6 +78,17 @@ test('corpus validation rejects absent rights, duplicate books and inconsistent 
   expect(() => normalizeEditionCorpus(broken)).toThrow();
 });
 
+test('edition identity distinguishes language, corpus family, and book registry', () => {
+  const edition = descriptor();
+  expect(edition).toMatchObject({ corpusFamily: 'gnt', bookRegistry: 'gnt-27-v1', source: { language: 'grc' } });
+  const passage = selectEditionPassage(edition, book(), { chapter: 1, start: 1, end: 1 });
+  expect(passage).toMatchObject({ corpusFamily: 'gnt', bookRegistry: 'gnt-27-v1' });
+  expect(normalizeEditionDescriptor({ ...edition, corpusFamily: undefined, bookRegistry: undefined }))
+    .toMatchObject({ corpusFamily: 'unspecified', bookRegistry: 'provider-defined' });
+  expect(() => normalizeEditionDescriptor({ ...edition, corpusFamily: 'Greek NT' })).toThrow(/corpus family/);
+  expect(() => normalizeEditionDescriptor({ ...edition, bookRegistry: '../books' })).toThrow(/book registry/);
+});
+
 test('book loader is lazy, checks hashes, caches successes, detaches records and retries failures', async () => {
   let calls = 0;
   const bytes = new TextEncoder().encode(text);
@@ -127,4 +139,5 @@ test('bundled registry is loadable at a repository subpath', async () => {
   const catalog = await loadBundledEditionCatalog({ registryUrl: 'https://example.test/repo/data/editions.json', fetchRef: async () => Response.json(registry) });
   expect(catalog[0].books).toHaveLength(27);
   expect(catalog[0].source.language).toBe('grc');
+  expect(catalog[0]).toMatchObject({ corpusFamily: 'gnt', bookRegistry: 'gnt-27-v1' });
 });

@@ -2,7 +2,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { parseSblgntBookText, describeEditionBook } from '../docs/js/core/editions.js';
+import { parseSblgntBookText, describeEditionBook, canonicalizeEditionTextBytes } from '../docs/js/core/editions.js';
 
 const PINNED_REVISION = 'c4d241a9c1c479a55b989ba35a4976c1d0b8052c';
 const source = process.argv[2];
@@ -13,6 +13,7 @@ const origin = execFileSync('git', ['-C', source, 'config', '--get', 'remote.ori
 const repository = /github\.com[/:]([^/]+\/[^\s]+?)(?:\.git)?$/.exec(origin)?.[1];
 if (!repository) throw new Error('Expected a GitHub source repository.');
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+const canonicalHash = buffer => hash(canonicalizeEditionTextBytes(buffer));
 const names = [['Matt','Matthew'],['Mark','Mark'],['Luke','Luke'],['John','John'],['Acts','Acts'],['Rom','Romans'],
   ['1Cor','1 Corinthians'],['2Cor','2 Corinthians'],['Gal','Galatians'],['Eph','Ephesians'],['Phil','Philippians'],
   ['Col','Colossians'],['1Thess','1 Thessalonians'],['2Thess','2 Thessalonians'],['1Tim','1 Timothy'],['2Tim','2 Timothy'],
@@ -37,7 +38,7 @@ for (const [id, name] of names) {
   books.push({ ...describeEditionBook(book), path, sha256: hash(content), verses: book.verses.length,
     tokens: book.verses.reduce((total, verse) => total + verse.records.length, 0) });
 }
-const edition = { id: 'sblgnt', title: 'SBL Greek New Testament', profile: 'sblgnt-records',
+const edition = { id: 'sblgnt', title: 'SBL Greek New Testament', corpusFamily: 'gnt', bookRegistry: 'gnt-27-v1', profile: 'sblgnt-records',
   source: { sourceId: 'sblgnt', version: `1.2-${revision}-word-v1`, language: 'grc', referenceScheme: 'sblgnt-1.2',
     provenance: { providerId: 'sblgnt', release: '1.2', revision, repository: `https://github.com/${repository}`,
       tokenization: 'discourse-sblgnt-word-v1', modifications: 'Original verse payload retained. Deterministic word records and UTF-16 offsets added; no morphology inferred.' } },
@@ -46,7 +47,7 @@ const edition = { id: 'sblgnt', title: 'SBL Greek New Testament', profile: 'sblg
     sourceUrl: `https://github.com/${repository}/tree/${revision}` }],
   format: 'sblgnt-tab-text', capabilities: { text: true, lemma: false, morphology: false, gloss: false, strongs: false }, books };
 const manifest = { format: 'discourse-edition-registry-v1', editions: [edition],
-  build: { script: 'scripts/build-sblgnt.mjs', scriptSha256: hash(await readFile('scripts/build-sblgnt.mjs')),
-    parser: 'docs/js/core/editions.js', parserSha256: hash(await readFile('docs/js/core/editions.js')), licenseSha256: hash(license) } };
+  build: { script: 'scripts/build-sblgnt.mjs', scriptSha256: canonicalHash(await readFile('scripts/build-sblgnt.mjs')),
+    parser: 'docs/js/core/editions.js', parserSha256: canonicalHash(await readFile('docs/js/core/editions.js')), licenseSha256: canonicalHash(license) } };
 await writeFile('docs/data/editions.json', `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`Prepared ${books.length} books, ${books.reduce((total, book) => total + book.verses, 0)} supplied verses.`);

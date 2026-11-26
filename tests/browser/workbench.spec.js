@@ -275,6 +275,8 @@ test('installed workbench and bundled edition remain usable offline', async ({ p
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.locator('#edition-select')).toBeEnabled();
+  await expect(page.locator('#edition-select optgroup')).toHaveAttribute('label', 'Greek · Greek New Testament');
+  await expect(page.locator('#edition-select option')).toHaveText('SBL Greek New Testament');
   await context.setOffline(true);
   try {
     await page.reload();

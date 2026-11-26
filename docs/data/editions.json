@@ -4,6 +4,8 @@
     {
       "id": "sblgnt",
       "title": "SBL Greek New Testament",
+      "corpusFamily": "gnt",
+      "bookRegistry": "gnt-27-v1",
       "profile": "sblgnt-records",
       "source": {
         "sourceId": "sblgnt",
@@ -9551,9 +9553,9 @@
   ],
   "build": {
     "script": "scripts/build-sblgnt.mjs",
-    "scriptSha256": "c2c62b6843977d8e1832adfc958425beda87dce0b5d474805f7c70f98ca12b65",
+    "scriptSha256": "7accac6b8774f5f568d25d5af4cedf393ac1dd21f813263bb073cae7d00f3bd2",
     "parser": "docs/js/core/editions.js",
-    "parserSha256": "f95fa79ed8fa98429a98c9deb200920ad2bcaae8a01040330536b5420384eff2",
+    "parserSha256": "0740f09aa8b8097833b49b55be59d32fd9ad36d497480b65b5de00c30003e5db",
     "licenseSha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661"
   }
 }

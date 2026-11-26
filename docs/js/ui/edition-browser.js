@@ -23,6 +23,21 @@ export function createEditionBrowser({ library, onOpenPassage, onImportCorpus, o
     select.disabled = !options.length;
   }
 
+  const languageLabel = language => ({ en: 'English', grc: 'Greek', hbo: 'Hebrew', he: 'Hebrew', arc: 'Aramaic' })[language] ?? language;
+  const familyLabel = family => ({ gnt: 'Greek New Testament', lxx: 'Septuagint / Greek Old Testament',
+    kjv: 'King James Version', mt: 'Masoretic Text', unspecified: 'Unspecified corpus' })[family] ?? family;
+
+  function setEditionOptions(editions) {
+    const groups = new Map();
+    for (const edition of editions) {
+      const label = `${languageLabel(edition.source.language)} · ${familyLabel(edition.corpusFamily)}`;
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(el('option', { value: getEditionKey(edition), text: edition.title }));
+    }
+    editionSelect.replaceChildren(...[...groups].map(([label, options]) => el('optgroup', { label }, options)));
+    editionSelect.disabled = !editions.length;
+  }
+
   function refreshVerseEnd() {
     const start = Number(startSelect.value);
     setOptions(endSelect, (currentChapter()?.verses ?? []).filter(verse => verse >= start && verse < start + 25).map(verse => [verse, verse]));
@@ -43,7 +58,8 @@ export function createEditionBrowser({ library, onOpenPassage, onImportCorpus, o
     const edition = currentEdition();
     setOptions(bookSelect, (edition?.books ?? []).map(book => [book.id, book.name]));
     $('#edition-information').replaceChildren(...(edition ? [
-      el('p', { text: `${edition.title} · ${edition.source.language}` }),
+      el('p', { text: `${edition.title} · ${languageLabel(edition.source.language)} · ${familyLabel(edition.corpusFamily)}` }),
+      el('p', { text: `Book registry: ${edition.bookRegistry}` }),
       el('p', { text: `Source version: ${edition.source.version}` }),
       el('p', { text: `Reference scheme: ${edition.source.referenceScheme}` }),
       el('p', { text: edition.capabilities?.morphology === false
@@ -57,7 +73,7 @@ export function createEditionBrowser({ library, onOpenPassage, onImportCorpus, o
 
   function refresh(preferredKey) {
     const previous = preferredKey ?? editionSelect.value;
-    setOptions(editionSelect, library.list().map(edition => [getEditionKey(edition), `${edition.title} (${edition.source.language})`]));
+    setEditionOptions(library.list());
     if ([...editionSelect.options].some(option => option.value === previous)) editionSelect.value = previous;
     refreshEdition();
   }
