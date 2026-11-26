@@ -13,7 +13,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
 import { placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
-import { createUiElement as el, downloadProjectBackup, downloadTextFile, safeFileStem } from './ui/dom.js';
+import { createUiElement as el, downloadProjectBackup, downloadTextFile, downloadSvgPng, safeFileStem } from './ui/dom.js';
 import { createAnalysisCanvasController } from './ui/analysis-canvas.js';
 import { createEditionLibrary, loadBundledEditionCatalog } from './adapters/edition-library.js';
 import { normalizeEditionCorpus } from './core/editions.js';
@@ -885,6 +885,11 @@ $('#download-svg').addEventListener('click', () => {
   downloadTextFile(createAnalysisSvg(project, { tokenWidths: canvas.getWidths() }), `${safeFileStem(project.name)}_analysis.svg`, 'image/svg+xml;charset=utf-8');
   report('Standalone vector SVG exported from the resolved analysis layout.');
 });
+$('#download-png').addEventListener('click', () => runUiOperation(async () => {
+  const svg = createAnalysisSvg(project, { tokenWidths: canvas.getWidths() });
+  await downloadSvgPng(svg, `${safeFileStem(project.name)}_analysis.png`);
+  report('High-resolution PNG exported from the resolved analysis layout.');
+}));
 $('#proposal-file').addEventListener('change', event => runUiOperation(async () => {
   const file = event.target.files[0];
   if (!file) return;

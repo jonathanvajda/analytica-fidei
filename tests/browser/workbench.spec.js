@@ -125,6 +125,11 @@ test('project data tools preview and download a Mermaid semantic flowchart', asy
   expect(svgText).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
   expect(svgText).toContain('data-relation-id=');
   expect(svgText).toContain('>Evidence</text>');
+  const pngDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PNG' }).click();
+  const png = await pngDownload;
+  expect(png.suggestedFilename()).toBe('Test_analysis_analysis.png');
+  expect([...await readFile(await png.path())].slice(0, 8)).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download Mermaid' }).click();
   expect((await downloadPromise).suggestedFilename()).toBe('Test_analysis_analysis.mmd');

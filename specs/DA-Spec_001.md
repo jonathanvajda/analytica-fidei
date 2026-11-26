@@ -15,6 +15,10 @@
 
 This document separates user requirements, technical capabilities, and UI expectations. The original requirement IDs and priorities are retained. Requirements added from the multilingual and discourse-outline discussion begin at UR-49 and have milestone priority TBD. Recommendations, illustrative examples, and unresolved decisions are identified separately.
 
+Implementation status and draft completion tests for every UR are maintained in
+[`DA-UR-Tracker.md`](DA-UR-Tracker.md). Narrative architecture notes do not override that
+register.
+
 The source comparison in Appendix A identifies details from `DA-Spec_000.md` that remain implicit, missing, or intentionally refined. Those notes are not newly adopted requirements.
 
 ## 1. Product vision
