@@ -78,6 +78,17 @@ There is no silent storage fallback advertised as a successful persistent save.
 
 ## Next implementation milestones
 
+### Project portfolio and multi-passage analyses (UR-03, UR-07)
+
+Adopt the ReasonLynx `@ontoeagle/indexeddb-data-management` separation between
+`ProjectRecord` containers and `ArtifactRecord` work products. The current
+`AnalysisProject` is an analysis-document payload and will become a
+`discourse-analysis` artifact; one project may own many such artifacts. Edition packages
+remain reference datasets/inclusions. Migration from the current single-record store must
+be detected, copied, fingerprinted, counted, and verified before reads switch, with no
+legacy deletion absent a separate user-confirmed cleanup. The detailed mapping and
+completion test are in [`project-portfolio-model.md`](project-portfolio-model.md).
+
 ### Prioritized near-term backlog
 
 0. **Parsed-analysis proposal ingestion (UR-15–21, UR-52, UR-83, UR-84):** inventory

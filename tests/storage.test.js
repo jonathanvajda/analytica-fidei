@@ -26,6 +26,19 @@ test('invalid documents cannot overwrite a valid saved project', async () => {
   repository.close();
 });
 
+test('passage equality never conflicts because record identity is independent', async () => {
+  const repository = await openAnalysisRepository({ indexedDBRef: new IDBFactory() });
+  const passage = createPracticePassage('grc');
+  const first = createAnalysisProject({ id: 'analysis-one', name: 'First reading', passage });
+  const second = createAnalysisProject({ id: 'analysis-two', name: 'Second reading', passage });
+  await repository.save(first);
+  await repository.save(second);
+  expect(await repository.list()).toHaveLength(2);
+  expect(await repository.get('analysis-one')).toEqual(first);
+  expect(await repository.get('analysis-two')).toEqual(second);
+  repository.close();
+});
+
 test('unavailable IndexedDB rejects explicitly', async () => {
   await expect(openAnalysisRepository({ indexedDBRef: null })).rejects.toThrow(/not available/);
 });

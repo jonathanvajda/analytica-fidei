@@ -81,11 +81,11 @@ The section-level acceptance criteria describe the intended behavior of the list
 | :---: | :--- | :--- | :---: |
 | UR-01 | Create, name, open, and delete projects | Existing IndexedDB project adapter | P0 |
 | UR-02 | Select a biblical book, chapter, and verse range | Scripture reference navigator | P0 |
-| UR-03 | Add one or more passages to a project | Passage ingestion and source tracking | P0 |
+| UR-03 | Add one or more passages to a project | A ReasonLynx-informed `ProjectRecord` container with multiple independently identified `discourse-analysis` artifact payloads, explicit active-artifact selection, source tracking, and non-destructive legacy migration | P0 |
 | UR-04 | Resume an unfinished analysis | State persistence and restoration | P0 |
 | UR-05 | Export and import the analysis | Existing JSON-LD/RDF adapters | P0 |
 | UR-06 | Work offline after installation | Service worker and local assets | P1 |
-| UR-07 | Maintain separate analyses of the same passage | Independent analysis document IDs | P1 |
+| UR-07 | Maintain separate analyses of the same passage | Independent project/artifact IDs and IndexedDB records; passage identity is descriptive metadata and never a uniqueness or conflict key | P1 |
 | UR-49 | Keep the same biblical passage in view when changing editions or languages | Stable passage anchors, explicit versification identifiers, and edition-specific reference mappings | TBD |
 
 **Acceptance criteria**: A user can create a project, import `1 Corinthians 2:6–7`, begin analyzing it, close the application, and reopen the project with all annotations, relationships, and layout intact.
