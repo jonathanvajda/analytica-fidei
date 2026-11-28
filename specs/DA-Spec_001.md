@@ -384,7 +384,23 @@ A proposition should be its own object. A diagram node should reference a propos
 
 ### 5.3 RDF vocabulary design
 
-The recommended vocabulary uses a small application namespace, such as `da:`, rather than forcing these distinctions into BFO or CCO classes without a direct linguistic equivalent.
+The canonical application model is an RDF dataset, not an object model that gains RDF only
+at export. Domain terms belong to a separately governed Ontology of Discourse Analysis
+(ODA), rather than OKEA or forced BFO/CCO classifications without a direct linguistic
+equivalent. ODA reuses established terms where meanings match and supplies the remaining
+terms. Its JSON-LD context and SHACL application profile are separate versioned artifacts.
+See [`ODA-RDF-model.md`](ODA-RDF-model.md).
+
+ODA is an OWL 2 realist ontology. Released terms must follow the normative modeling rules
+in [`ODA-ontology-engineering-policy.md`](ODA-ontology-engineering-policy.md), including
+explicit class/individual/property categories, BFO upper-category placement, x/y relation
+definitions, and strict separation of continuants from occurrents.
+
+`SyntacticConstituent` is restricted to its constituency/phrase-structure sense. A source
+selection is a `TokenSpan`; subject/object are grammatical-function assignments; semantic
+participants and implicit/recovered elements are separately identified. The legacy
+implementation name `constituent` is broader and must be migrated without asserting that
+every stored span is a syntactic constituent.
 
 Possible predicate names include the following. This is an illustrative list, not a complete Turtle document.
 
@@ -408,7 +424,9 @@ da:hasLayoutConstraint
 
 ```
 
-The vocabulary can later be aligned with an established linguistic ontology such as OntoLex-Lemon or a syntactic annotation standard where appropriate. There is no need to make that alignment a prerequisite of the MVP.
+ODA should be aligned term-by-term with established linguistic ontologies and ISO syntactic
+models where appropriate. This must not force dependency syntax into a constituency model,
+or constituency syntax into a dependency model.
 
 ### 5.4 Identity and source anchoring
 

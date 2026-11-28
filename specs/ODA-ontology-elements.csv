@@ -1,0 +1,69 @@
+label|OWL2 type|definition|alternative label (if applicable)
+Analysis Document|owl:Class|A CCO Descriptive Information Content Entity that is about a specified passage and aggregates the assertions accepted or proposed in one discourse analysis.|Discourse Analysis Document
+Text Edition Specification|owl:Class|A CCO Prescriptive Information Content Entity that prescribes the identity, language, corpus family, book registry, reference scheme, version, and provenance of a textual edition.|Text Edition
+Passage Reference|owl:Class|A CCO Designative Information Content Entity that designates a textual passage according to a specified reference scheme.|Passage Anchor
+Text Token|owl:Class|A CCO Information Content Entity that is a single ordered textual unit within a specified text edition.|Token
+Morpheme|owl:Class|A CCO Information Content Entity that is a minimal meaning-bearing or grammatical unit identified within a specified linguistic expression.|Morphological Unit
+Token Span Specification|owl:Class|A CCO Descriptive Information Content Entity that specifies an ordered and possibly discontinuous selection of text tokens from a specified text edition.|Token Span
+Text Alignment Assertion|owl:Class|A CCO Descriptive Information Content Entity that asserts a correspondence between two or more token span specifications in identified text editions.|Text Alignment
+Linguistic Annotation Assertion|owl:Class|A CCO Descriptive Information Content Entity that attributes a linguistic descriptor to an identified linguistic expression according to a specified annotation scheme.|Linguistic Annotation
+Syntactic Analysis|owl:Class|A CCO Descriptive Information Content Entity that consists of syntactic assertions about identified linguistic expressions according to a specified syntactic theory or annotation scheme.|Syntax Analysis
+Syntactic Unit|owl:Class|A CCO Information Content Entity that is identified as a unit in a specified syntactic analysis.|Syntax Unit
+Syntactic Node|owl:Class|A CCO Designative Information Content Entity that designates a syntactic unit or empty position as a node in a specified syntactic analysis.|Syntax Node
+Syntactic Constituent|owl:Class|A Syntactic Unit that is asserted to form a structural unit under a constituency or phrase-structure analysis.|Constituent
+Phrase|owl:Class|A Syntactic Constituent that is headed or otherwise organized as a phrase and is not asserted to contain the predicative structure required of a clause.|Syntactic Phrase
+Clause|owl:Class|A Syntactic Constituent that contains or has an implicitly recovered predicative structure according to a specified syntactic analysis.|Syntactic Clause
+Syntactic Dependency Assertion|owl:Class|A CCO Descriptive Information Content Entity that identifies one syntactic unit as dependent on another syntactic unit and classifies that dependency according to a specified scheme and analysis.|Dependency Assertion
+Syntactic Dependency Type Descriptor|owl:Class|A CCO Descriptive Information Content Entity that prescribes or describes a category used to classify syntactic dependencies in an identified annotation scheme.|Dependency Type
+Grammatical Function Assignment|owl:Class|A CCO Descriptive Information Content Entity that assigns a grammatical function to an identified syntactic unit within a specified construction and analysis.|Role Assignment
+Grammatical Function Descriptor|owl:Class|A CCO Descriptive Information Content Entity that prescribes or describes a grammatical function category in an identified annotation scheme.|Grammatical Role
+Predicate Expression|owl:Class|A linguistic Information Content Entity that textually expresses the predicate represented in a predication assertion.|Predicate
+Semantic Participant Assignment|owl:Class|A CCO Descriptive Information Content Entity that represents an entity as bearing a semantic participant role in a specified predication assertion.|Participant Assignment
+Semantic Participant Role Descriptor|owl:Class|A CCO Descriptive Information Content Entity that prescribes or describes a semantic participant role category in an identified annotation scheme.|Semantic Role
+Predication Assertion|owl:Class|A CCO Descriptive Information Content Entity that represents one or more entities as standing in a predicate-argument configuration.|Predication
+Proposition|owl:Class|A CCO Information Content Entity that is the truth-evaluable content represented by one or more predication assertions and qualifications.|Propositional Content
+Qualification Assertion|owl:Class|A CCO Descriptive Information Content Entity that represents a qualification of a proposition or predication, such as polarity, modality, tense, aspect, location, or manner.|Proposition Qualification
+Discourse Segment|owl:Class|A CCO Information Content Entity that is identified as an ordered unit of discourse and is composed of one or more propositions or smaller discourse segments.|Segment
+Discourse Relation Assertion|owl:Class|A CCO Descriptive Information Content Entity that represents one discourse unit as standing in a specified discourse relation to another discourse unit within an identified analysis.|Discourse Relation
+Discourse Relation Type Descriptor|owl:Class|A CCO Descriptive Information Content Entity that prescribes or describes a discourse-relation category in an identified annotation scheme.|Relation Type
+Discourse Cue Assertion|owl:Class|A CCO Descriptive Information Content Entity that identifies a linguistic expression as evidence for a proposed or accepted discourse relation or segmentation.|Discourse Cue
+Ellipsis Site Specification|owl:Class|A CCO Descriptive Information Content Entity that designates a position in a linguistic expression at which expected linguistic material is asserted to be unexpressed.|Ellipsis Site
+Recovered Element Assertion|owl:Class|A CCO Descriptive Information Content Entity that identifies content or a referent proposed to supply material at an ellipsis site specification.|Implicit Element Assertion
+Interpretation Status Descriptor|owl:Class|A CCO Descriptive Information Content Entity that prescribes or describes a workflow status applicable to an analysis assertion.|Analysis Status
+Diagram Layout Specification|owl:Class|A CCO Prescriptive Information Content Entity that prescribes the visual arrangement of diagram occurrences representing entities in a discourse analysis.|Layout Specification
+Diagram Occurrence Specification|owl:Class|A CCO Prescriptive Information Content Entity that prescribes one visual occurrence of an identified analytic entity in a diagram layout.|Diagram Node
+Primary Outline Attachment Specification|owl:Class|A CCO Prescriptive Information Content Entity that prescribes the selected parent-child attachment of two diagram occurrences in a non-crossing outline projection.|Primary Attachment
+Layout Constraint|owl:Class|A CCO Prescriptive Information Content Entity that prescribes a spatial or ordering constraint on one or more diagram occurrences.|Diagram Constraint
+Analysis Note|owl:Class|A CCO Descriptive Information Content Entity that records a human-authored comment about an identified entity or assertion in a discourse analysis.|Annotation
+Act of Discourse Analysis|owl:Class|A CCO Planned Act in which an agent interprets linguistic expressions and creates or modifies an analysis document.|Discourse Analysis Act
+Act of Predicating|owl:Class|A CCO Planned Act in which an agent attributes a type, quality, disposition, role, or relation to one or more entities.|Predicating
+Act of Accepting an Analysis Assertion|owl:Class|A CCO Planned Act in which an agent endorses an analysis assertion for use in an identified analysis.|Analysis Acceptance Act
+Act of Textual Expression|owl:Class|A CCO Planned Act in which an agent creates a textual expression that concretizes information content.|Textual Expression Act
+has token member|owl:ObjectProperty|x has token member y iff x is a Token Span Specification and y is a Text Token selected by x.|contains token
+has syntactic dependent|owl:ObjectProperty|x has syntactic dependent y iff x is a Syntactic Dependency Assertion and y is the Syntactic Unit represented by x as dependent.|dependent
+has syntactic governor|owl:ObjectProperty|x has syntactic governor y iff x is a Syntactic Dependency Assertion and y is the Syntactic Unit represented by x as governor.|governor
+has syntactic dependency type|owl:ObjectProperty|x has syntactic dependency type y iff x is a Syntactic Dependency Assertion and y is the Syntactic Dependency Type Descriptor according to which x is classified.|dependency type
+is syntactic dependency assertion of|owl:ObjectProperty|x is syntactic dependency assertion of y iff x is a Syntactic Dependency Assertion included in Syntactic Analysis y.|belongs to syntactic analysis
+syntactically depends on|owl:ObjectProperty|x syntactically depends on y iff x and y are Syntactic Units and an accepted Syntactic Dependency Assertion identifies x as dependent and y as governor.|depends on
+assigns grammatical function to|owl:ObjectProperty|x assigns grammatical function to y iff x is a Grammatical Function Assignment and y is the Syntactic Unit to which x assigns a function.|has function bearer
+assigns grammatical function|owl:ObjectProperty|x assigns grammatical function y iff x is a Grammatical Function Assignment and y is the Grammatical Function Descriptor assigned by x.|has grammatical role
+has predicate expression|owl:ObjectProperty|x has predicate expression y iff x is a Predication Assertion and y is a Predicate Expression that textually expresses the predicate represented by x.|predicate expression
+has semantic participant assignment|owl:ObjectProperty|x has semantic participant assignment y iff x is a Predication Assertion and y is a Semantic Participant Assignment included in x.|has participant
+assigns semantic participant role|owl:ObjectProperty|x assigns semantic participant role y iff x is a Semantic Participant Assignment and y is the Semantic Participant Role Descriptor assigned by x.|assigns semantic role
+is about participant|owl:ObjectProperty|x is about participant y iff x is a Semantic Participant Assignment and y is the entity represented by x as participating in a predication.|has participant referent
+is textually expressed by|owl:ObjectProperty|x is textually expressed by y iff x is an Information Content Entity and y is a linguistic Information Content Entity whose content conveys x in a specified source or analysis context.|has textual expression
+textually expresses|owl:ObjectProperty|x textually expresses y iff y is textually expressed by x.|expresses
+has discourse source|owl:ObjectProperty|x has discourse source y iff x is a Discourse Relation Assertion and y is the Discourse Segment or Proposition represented as the source argument of x.|source discourse unit
+has discourse target|owl:ObjectProperty|x has discourse target y iff x is a Discourse Relation Assertion and y is the Discourse Segment or Proposition represented as the target argument of x.|target discourse unit
+has discourse relation type|owl:ObjectProperty|x has discourse relation type y iff x is a Discourse Relation Assertion and y is the Discourse Relation Type Descriptor according to which x is classified.|has relation type
+has cue expression|owl:ObjectProperty|x has cue expression y iff x is a Discourse Cue Assertion and y is the linguistic expression identified by x as evidence.|has connective anchor
+supports discourse assertion|owl:ObjectProperty|x supports discourse assertion y iff x is a Discourse Cue Assertion and y is the Discourse Relation Assertion or segmentation assertion for which x records evidence.|cues
+has ellipsis site|owl:ObjectProperty|x has ellipsis site y iff x is a Recovered Element Assertion and y is the Ellipsis Site Specification at which x proposes recovered material.|recovers at
+recovers content|owl:ObjectProperty|x recovers content y iff x is a Recovered Element Assertion and y is the Information Content Entity proposed by x as unexpressed at an ellipsis site.|has recovered element
+has interpretation status|owl:ObjectProperty|x has interpretation status y iff x is an analysis assertion and y is the Interpretation Status Descriptor assigned to x in an identified workflow context.|has status
+is diagram occurrence of|owl:ObjectProperty|x is diagram occurrence of y iff x is a Diagram Occurrence Specification that prescribes a visual occurrence referring to analytic entity y.|represents
+has primary parent occurrence|owl:ObjectProperty|x has primary parent occurrence y iff x is a Primary Outline Attachment Specification and y is the Diagram Occurrence Specification prescribed by x as parent.|primary parent
+has primary child occurrence|owl:ObjectProperty|x has primary child occurrence y iff x is a Primary Outline Attachment Specification and y is the Diagram Occurrence Specification prescribed by x as child.|primary child
+has analysis assertion|owl:ObjectProperty|x has analysis assertion y iff x is an Analysis Document and y is an analysis assertion included in x.|contains assertion
+is about passage|owl:ObjectProperty|x is about passage y iff x is an Analysis Document and y is the Passage Reference that designates the passage analyzed by x.|analyzes passage
+has analyst|owl:ObjectProperty|x has analyst y iff x is an Act of Discourse Analysis and y is the agent participating in x who performs the analysis.|performed by

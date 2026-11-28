@@ -12,7 +12,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-02 | P0 | Complete | Choose an available book and contiguous supplied verse range; reject gaps and invalid ranges. |
 | UR-03 | P0 | Partial | Create one shared-contract project containing two identified `discourse-analysis` artifacts; switch, reopen, export/import, and non-destructively migrate them with identities intact. See `project-portfolio-model.md`. |
 | UR-04 | P0 | Complete | Reopening storage restores source, semantic analysis, and saved presentation state. |
-| UR-05 | P0 | Partial | JSON-LD/RDF export and import round-trip all semantics; portable JSON backup already works. |
+| UR-05 | P0 | Partial | Store accepted analysis canonically as ODA RDF; JSON-LD/Turtle import/export round-trip all semantics and preserve safe unknown statements; portable legacy JSON backup already works. |
 | UR-06 | P1 | Complete | After installation, reload and open the bundled edition offline. |
 | UR-07 | P1 | Complete | Two projects or analysis artifacts may reference the identical passage while different record IDs preserve independent edits without conflict, merge, or overwrite. |
 | UR-49 | TBD | Not started | Switching aligned editions retains one passage anchor and reports mapping status. |

@@ -22,7 +22,7 @@ or otherwise couple the records.
 ```text
 ProjectRecord
   ArtifactRecord (artifactKind: discourse-analysis)
-    AnalysisDocument payload
+    ODA RDF named graph(s), with an AnalysisDocument materialized view
       identified source passage
       propositions and constituents
       grammatical dependencies and roles

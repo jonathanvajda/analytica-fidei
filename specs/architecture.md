@@ -8,9 +8,12 @@ own DOM events, browser downloads, UUID generation, and interaction state. Core
 functions take explicit inputs and return new analysis records, without UI/storage
 imports. Jest exercises the same commands used by the browser.
 
-Shared source models are ontology-neutral. BFO/CCO alignment is not required here.
-An eventual RDF mapping belongs behind a serialization boundary, with explicit
-vocabulary decisions; the current JSON backup must not be described as JSON-LD.
+Provider source adapters remain ontology-neutral at their boundary, but accepted project
+state is moving to a canonical RDF/JS-compatible quad dataset governed by ODA. Immutable
+JavaScript views are materialized for interaction; validated commands become graph
+transactions and undo/redo graph deltas. JSON-LD and Turtle are serializations of that
+dataset, not post-hoc translations of an unrelated canonical object. See
+[`ODA-RDF-model.md`](ODA-RDF-model.md). The current JSON backup is not JSON-LD.
 
 ## Analysis document v1
 
