@@ -1,0 +1,404 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>.
+@prefix owl: <http://www.w3.org/2002/07/owl#>.
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
+@prefix skos: <http://www.w3.org/2004/02/skos/core#>.
+@prefix dcterms: <http://purl.org/dc/terms/>.
+@prefix cco2: <https://www.commoncoreontologies.org/>.
+@prefix okea: <https://github.com/jonathanvajda/okea/>.
+
+<https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> a owl:Ontology;
+    owl:versionIRI <https://jonathanvajda.com/oda/2026-11-28/OntologyOfDiscourseAnalysis>;
+    owl:versionInfo "2026-11-28";
+    dcterms:title "Ontology of Discourse Analysis"@en;
+    dcterms:description "A domain ontology for analyzing discourse"@en;
+    dcterms:creator "Jonathan Vajda";
+    okea:has_ontology_base_iri "https://jonathanvajda.com/oda"^^xsd:anyURI;
+    okea:has_iri_policy_mode_text_value "opaque";
+    okea:has_iri_local_name_delimiter_text_value "/";
+    okea:has_opaque_iri_local_name_prefix_text_value "ont";
+    okea:has_opaque_iri_local_name_integer_width_value "6"^^xsd:nonNegativeInteger;
+    okea:has_opaque_iri_local_name_integer_start_value 1;
+    okea:has_iri_local_name_style_text_value "PascalCase";
+    okea:has_iri_version_token_strategy_text_value "datetime";
+    okea:has_iri_version_insertion_position_text_value "infix"@en .
+<https://jonathanvajda.com/oda/ont000001> a owl:Class;
+    rdfs:label "Analysis Document"@en;
+    skos:definition "A Descriptive Information Content Entity that is about a specified passage and aggregates the assertions accepted or proposed in one discourse analysis."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Discourse Analysis Document"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000002> a owl:Class;
+    rdfs:label "Text Edition Specification"@en ;
+    skos:definition "A Prescriptive Information Content Entity that prescribes the identity, language, corpus family, book registry, reference scheme, version, and provenance of a textual edition."@en ;
+    rdfs:subClassOf cco2:ont00000965;
+    skos:altLabel "Text Edition"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000003> a owl:Class;
+    rdfs:label "Passage Reference"@en ;
+    skos:definition "A Designative Information Content Entity that designates a textual passage according to a specified reference scheme."@en ;
+    rdfs:subClassOf cco2:ont00000686;
+    skos:altLabel "Passage Anchor"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000004> a owl:Class;
+    rdfs:label "Text Token"@en ;
+    skos:definition "A Information Content Entity that is a single ordered textual unit within a specified text edition."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Token"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000005> a owl:Class;
+    rdfs:label "Morpheme"@en ;
+    skos:definition "A Information Content Entity that is a minimal meaning-bearing or grammatical unit identified within a specified linguistic expression."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Morphological Unit"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000006> a owl:Class;
+    rdfs:label "Token Span Specification"@en ;
+    skos:definition "A Descriptive Information Content Entity that specifies an ordered and possibly discontinuous selection of text tokens from a specified text edition."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Token Span"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000007> a owl:Class;
+    rdfs:label "Text Alignment Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that asserts a correspondence between two or more token span specifications in identified text editions."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Text Alignment"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000008> a owl:Class;
+    rdfs:label "Linguistic Annotation Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that attributes a linguistic descriptor to an identified linguistic expression according to a specified annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Linguistic Annotation"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000009> a owl:Class;
+    rdfs:label "Syntactic Analysis"@en ;
+    skos:definition "A Descriptive Information Content Entity that consists of syntactic assertions about identified linguistic expressions according to a specified syntactic theory or annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Syntax Analysis"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000010> a owl:Class;
+    rdfs:label "Syntactic Unit"@en ;
+    skos:definition "A Information Content Entity that is identified as a unit in a specified syntactic analysis."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Syntax Unit"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000011> a owl:Class;
+    rdfs:label "Syntactic Node"@en ;
+    skos:definition "A Designative Information Content Entity that designates a syntactic unit or empty position as a node in a specified syntactic analysis."@en ;
+    rdfs:subClassOf cco2:ont00000686;
+    skos:altLabel "Syntax Node"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000012> a owl:Class;
+    rdfs:label "Syntactic Constituent"@en ;
+    skos:definition "A Syntactic Unit that is asserted to form a structural unit under a constituency or phrase-structure analysis."@en ;
+    rdfs:subClassOf <https://jonathanvajda.com/oda/ont000011>;
+    skos:altLabel "Constituent"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000013> a owl:Class;
+    rdfs:label "Phrase"@en ;
+    skos:definition "A Syntactic Constituent that is headed or otherwise organized as a phrase and is not asserted to contain the predicative structure required of a clause."@en ;
+    rdfs:subClassOf <https://jonathanvajda.com/oda/ont000012>;
+    skos:altLabel "Syntactic Phrase"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000014> a owl:Class;
+    rdfs:label "Clause"@en ;
+    skos:definition "A Syntactic Constituent that contains or has an implicitly recovered predicative structure according to a specified syntactic analysis."@en ;
+    rdfs:subClassOf <https://jonathanvajda.com/oda/ont000012>;
+    skos:altLabel "Syntactic Clause"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000015> a owl:Class;
+    rdfs:label "Syntactic Dependency Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that identifies one syntactic unit as dependent on another syntactic unit and classifies that dependency according to a specified scheme and analysis."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Dependency Assertion"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000016> a owl:Class;
+    rdfs:label "Syntactic Dependency Type Descriptor"@en ;
+    skos:definition "A Descriptive Information Content Entity that prescribes or describes a category used to classify syntactic dependencies in an identified annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Dependency Type"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000017> a owl:Class;
+    rdfs:label "Grammatical Function Assignment"@en ;
+    skos:definition "A Descriptive Information Content Entity that assigns a grammatical function to an identified syntactic unit within a specified construction and analysis."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Role Assignment"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000018> a owl:Class;
+    rdfs:label "Grammatical Function Descriptor"@en ;
+    skos:definition "A Descriptive Information Content Entity that prescribes or describes a grammatical function category in an identified annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Grammatical Role"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000019> a owl:Class;
+    rdfs:label "Predicate Expression"@en ;
+    skos:definition "A linguistic Information Content Entity that textually expresses the predicate represented in a predication assertion."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Predicate"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000020> a owl:Class;
+    rdfs:label "Semantic Participant Assignment"@en ;
+    skos:definition "A Descriptive Information Content Entity that represents an entity as bearing a semantic participant role in a specified predication assertion."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Participant Assignment"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000021> a owl:Class;
+    rdfs:label "Semantic Participant Role Descriptor"@en ;
+    skos:definition "A Descriptive Information Content Entity that prescribes or describes a semantic participant role category in an identified annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Semantic Role"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000022> a owl:Class;
+    rdfs:label "Predication Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that represents one or more entities as standing in a predicate-argument configuration."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Predication"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000023> a owl:Class;
+    rdfs:label "Proposition"@en ;
+    skos:definition "A Information Content Entity that is the truth-evaluable content represented by one or more predication assertions and qualifications."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Propositional Content"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000024> a owl:Class;
+    rdfs:label "Qualification Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that represents a qualification of a proposition or predication, such as polarity, modality, tense, aspect, location, or manner."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Proposition Qualification"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000025> a owl:Class;
+    rdfs:label "Discourse Segment"@en ;
+    skos:definition "A Information Content Entity that is identified as an ordered unit of discourse and is composed of one or more propositions or smaller discourse segments."@en ;
+    rdfs:subClassOf cco2:ont00000958;
+    skos:altLabel "Segment"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000026> a owl:Class;
+    rdfs:label "Discourse Relation Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that represents one discourse unit as standing in a specified discourse relation to another discourse unit within an identified analysis."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Discourse Relation"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000027> a owl:Class;
+    rdfs:label "Discourse Relation Type Descriptor"@en ;
+    skos:definition "A Descriptive Information Content Entity that prescribes or describes a discourse-relation category in an identified annotation scheme."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Relation Type"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000028> a owl:Class;
+    rdfs:label "Discourse Cue Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that identifies a linguistic expression as evidence for a proposed or accepted discourse relation or segmentation."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Discourse Cue"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000029> a owl:Class;
+    rdfs:label "Ellipsis Site Specification"@en ;
+    skos:definition "A Descriptive Information Content Entity that designates a position in a linguistic expression at which expected linguistic material is asserted to be unexpressed."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Ellipsis Site"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000030> a owl:Class;
+    rdfs:label "Recovered Element Assertion"@en ;
+    skos:definition "A Descriptive Information Content Entity that identifies content or a referent proposed to supply material at an ellipsis site specification."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Implicit Element Assertion"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000031> a owl:Class;
+    rdfs:label "Interpretation Status Descriptor"@en ;
+    skos:definition "A Descriptive Information Content Entity that prescribes or describes a workflow status applicable to an analysis assertion."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Analysis Status"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000032> a owl:Class;
+    rdfs:label "Diagram Layout Specification"@en ;
+    skos:definition "A Prescriptive Information Content Entity that prescribes the visual arrangement of diagram occurrences representing entities in a discourse analysis."@en ;
+    rdfs:subClassOf cco2:ont00000965;
+    skos:altLabel "Layout Specification"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000033> a owl:Class;
+    rdfs:label "Diagram Occurrence Specification"@en ;
+    skos:definition "A Prescriptive Information Content Entity that prescribes one visual occurrence of an identified analytic entity in a diagram layout."@en ;
+    rdfs:subClassOf cco2:ont00000965;
+    skos:altLabel "Diagram Node"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000034> a owl:Class;
+    rdfs:label "Primary Outline Attachment Specification"@en ;
+    skos:definition "A Prescriptive Information Content Entity that prescribes the selected parent-child attachment of two diagram occurrences in a non-crossing outline projection."@en ;
+    rdfs:subClassOf cco2:ont00000965;
+    skos:altLabel "Primary Attachment"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000035> a owl:Class;
+    rdfs:label "Layout Constraint"@en ;
+    skos:definition "A Prescriptive Information Content Entity that prescribes a spatial or ordering constraint on one or more diagram occurrences."@en ;
+    rdfs:subClassOf cco2:ont00000965;
+    skos:altLabel "Diagram Constraint"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000036> a owl:Class;
+    rdfs:label "Analysis Note"@en ;
+    skos:definition "A Descriptive Information Content Entity that records a human-authored comment about an identified entity or assertion in a discourse analysis."@en ;
+    rdfs:subClassOf cco2:ont00000853;
+    skos:altLabel "Annotation"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000037> a owl:Class;
+    rdfs:label "Act of Discourse Analysis"@en ;
+    skos:definition "A Planned Act in which an agent interprets linguistic expressions and creates or modifies an analysis document."@en ;
+    rdfs:subClassOf cco2:ont00000228;
+    skos:altLabel "Discourse Analysis Act"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000038> a owl:Class;
+    rdfs:label "Act of Predicating"@en ;
+    skos:definition "A Planned Act in which an agent attributes a type, quality, disposition, role, or relation to one or more entities."@en ;
+    rdfs:subClassOf cco2:ont00000228;
+    skos:altLabel "Predicating"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000039> a owl:Class;
+    rdfs:label "Act of Accepting an Analysis Assertion"@en ;
+    skos:definition "A Planned Act in which an agent endorses an analysis assertion for use in an identified analysis."@en ;
+    rdfs:subClassOf cco2:ont00000228;
+    skos:altLabel "Analysis Acceptance Act"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000040> a owl:Class;
+    rdfs:label "Act of Textual Expression"@en ;
+    skos:definition "A Planned Act in which an agent creates a textual expression that concretizes information content."@en ;
+    rdfs:subClassOf cco2:ont00000228;
+    skos:altLabel "Textual Expression Act"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000041> a owl:ObjectProperty;
+    rdfs:label "has token member"@en ;
+    skos:definition "x has token member y iff x is a Token Span Specification and y is a Text Token selected by x."@en ;
+    skos:altLabel "contains token"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000042> a owl:ObjectProperty;
+    rdfs:label "has syntactic dependent"@en ;
+    skos:definition "x has syntactic dependent y iff x is a Syntactic Dependency Assertion and y is the Syntactic Unit represented by x as dependent."@en ;
+    skos:altLabel "dependent"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000043> a owl:ObjectProperty;
+    rdfs:label "has syntactic governor"@en ;
+    skos:definition "x has syntactic governor y iff x is a Syntactic Dependency Assertion and y is the Syntactic Unit represented by x as governor."@en ;
+    skos:altLabel "governor"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000044> a owl:ObjectProperty;
+    rdfs:label "has syntactic dependency type"@en ;
+    skos:definition "x has syntactic dependency type y iff x is a Syntactic Dependency Assertion and y is the Syntactic Dependency Type Descriptor according to which x is classified."@en ;
+    skos:altLabel "dependency type"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000045> a owl:ObjectProperty;
+    rdfs:label "is syntactic dependency assertion of"@en ;
+    skos:definition "x is syntactic dependency assertion of y iff x is a Syntactic Dependency Assertion included in Syntactic Analysis y."@en ;
+    skos:altLabel "belongs to syntactic analysis"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000046> a owl:ObjectProperty;
+    rdfs:label "syntactically depends on"@en ;
+    skos:definition "x syntactically depends on y iff x and y are Syntactic Units and an accepted Syntactic Dependency Assertion identifies x as dependent and y as governor."@en ;
+    skos:altLabel "depends on"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000047> a owl:ObjectProperty;
+    rdfs:label "assigns grammatical function to"@en ;
+    skos:definition "x assigns grammatical function to y iff x is a Grammatical Function Assignment and y is the Syntactic Unit to which x assigns a function."@en ;
+    skos:altLabel "has function bearer"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000048> a owl:ObjectProperty;
+    rdfs:label "assigns grammatical function"@en ;
+    skos:definition "x assigns grammatical function y iff x is a Grammatical Function Assignment and y is the Grammatical Function Descriptor assigned by x."@en ;
+    skos:altLabel "has grammatical role"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000049> a owl:ObjectProperty;
+    rdfs:label "has predicate expression"@en ;
+    skos:definition "x has predicate expression y iff x is a Predication Assertion and y is a Predicate Expression that textually expresses the predicate represented by x."@en ;
+    skos:altLabel "predicate expression"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000050> a owl:ObjectProperty;
+    rdfs:label "has semantic participant assignment"@en ;
+    skos:definition "x has semantic participant assignment y iff x is a Predication Assertion and y is a Semantic Participant Assignment included in x."@en ;
+    skos:altLabel "has participant"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000051> a owl:ObjectProperty;
+    rdfs:label "assigns semantic participant role"@en ;
+    skos:definition "x assigns semantic participant role y iff x is a Semantic Participant Assignment and y is the Semantic Participant Role Descriptor assigned by x."@en ;
+    skos:altLabel "assigns semantic role"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000052> a owl:ObjectProperty;
+    rdfs:label "is about participant"@en ;
+    skos:definition "x is about participant y iff x is a Semantic Participant Assignment and y is the entity represented by x as participating in a predication."@en ;
+    skos:altLabel "has participant referent"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000053> a owl:ObjectProperty;
+    rdfs:label "is textually expressed by"@en ;
+    skos:definition "x is textually expressed by y iff x is an Information Content Entity and y is a linguistic Information Content Entity whose content conveys x in a specified source or analysis context."@en ;
+    skos:altLabel "has textual expression"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000054> a owl:ObjectProperty;
+    rdfs:label "textually expresses"@en ;
+    skos:definition "x textually expresses y iff y is textually expressed by x."@en ;
+    skos:altLabel "expresses"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000055> a owl:ObjectProperty;
+    rdfs:label "has discourse source"@en ;
+    skos:definition "x has discourse source y iff x is a Discourse Relation Assertion and y is the Discourse Segment or Proposition represented as the source argument of x."@en ;
+    skos:altLabel "source discourse unit"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000056> a owl:ObjectProperty;
+    rdfs:label "has discourse target"@en ;
+    skos:definition "x has discourse target y iff x is a Discourse Relation Assertion and y is the Discourse Segment or Proposition represented as the target argument of x."@en ;
+    skos:altLabel "target discourse unit"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000057> a owl:ObjectProperty;
+    rdfs:label "has discourse relation type"@en ;
+    skos:definition "x has discourse relation type y iff x is a Discourse Relation Assertion and y is the Discourse Relation Type Descriptor according to which x is classified."@en ;
+    skos:altLabel "has relation type"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000058> a owl:ObjectProperty;
+    rdfs:label "has cue expression"@en ;
+    skos:definition "x has cue expression y iff x is a Discourse Cue Assertion and y is the linguistic expression identified by x as evidence."@en ;
+    skos:altLabel "has connective anchor"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000059> a owl:ObjectProperty;
+    rdfs:label "supports discourse assertion"@en ;
+    skos:definition "x supports discourse assertion y iff x is a Discourse Cue Assertion and y is the Discourse Relation Assertion or segmentation assertion for which x records evidence."@en ;
+    skos:altLabel "cues"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000060> a owl:ObjectProperty;
+    rdfs:label "has ellipsis site"@en ;
+    skos:definition "x has ellipsis site y iff x is a Recovered Element Assertion and y is the Ellipsis Site Specification at which x proposes recovered material."@en ;
+    skos:altLabel "recovers at"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000061> a owl:ObjectProperty;
+    rdfs:label "recovers content"@en ;
+    skos:definition "x recovers content y iff x is a Recovered Element Assertion and y is the Information Content Entity proposed by x as unexpressed at an ellipsis site."@en ;
+    skos:altLabel "has recovered element"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000062> a owl:ObjectProperty;
+    rdfs:label "has interpretation status"@en ;
+    skos:definition "x has interpretation status y iff x is an analysis assertion and y is the Interpretation Status Descriptor assigned to x in an identified workflow context."@en ;
+    skos:altLabel "has status"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000063> a owl:ObjectProperty;
+    rdfs:label "is diagram occurrence of"@en ;
+    skos:definition "x is diagram occurrence of y iff x is a Diagram Occurrence Specification that prescribes a visual occurrence referring to analytic entity y."@en ;
+    skos:altLabel "represents"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000064> a owl:ObjectProperty;
+    rdfs:label "has primary parent occurrence"@en ;
+    skos:definition "x has primary parent occurrence y iff x is a Primary Outline Attachment Specification and y is the Diagram Occurrence Specification prescribed by x as parent."@en ;
+    skos:altLabel "primary parent"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000065> a owl:ObjectProperty;
+    rdfs:label "has primary child occurrence"@en ;
+    skos:definition "x has primary child occurrence y iff x is a Primary Outline Attachment Specification and y is the Diagram Occurrence Specification prescribed by x as child."@en ;
+    skos:altLabel "primary child"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000066> a owl:ObjectProperty;
+    rdfs:label "has analysis assertion"@en ;
+    skos:definition "x has analysis assertion y iff x is an Analysis Document and y is an analysis assertion included in x."@en ;
+    skos:altLabel "contains assertion"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000067> a owl:ObjectProperty;
+    rdfs:label "is about passage"@en ;
+    skos:definition "x is about passage y iff x is an Analysis Document and y is the Passage Reference that designates the passage analyzed by x."@en ;
+    skos:altLabel "analyzes passage"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
+<https://jonathanvajda.com/oda/ont000068> a owl:ObjectProperty;
+    rdfs:label "has analyst"@en ;
+    skos:definition "x has analyst y iff x is an Act of Discourse Analysis and y is the agent participating in x who performs the analysis."@en ;
+    skos:altLabel "performed by"@en ;
+cco2:ont00001760 <https://jonathanvajda.com/oda/OntologyOfDiscourseAnalysis> .
