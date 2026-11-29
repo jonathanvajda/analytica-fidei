@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 const packages = [
   ['linguistic-adapters', 'packages/linguistic-adapters/src'],
   ['indexeddb', 'packages/indexeddb-data-management/src'],
+  ['shared/namespace-registry/src', 'packages/namespace-registry/src'],
+  ['shared/rdf-io/src', 'packages/rdf-io/src'],
 ];
 const files = [];
 const canonicalText = content => content.toString('utf8').replace(/\r\n/g, '\n');

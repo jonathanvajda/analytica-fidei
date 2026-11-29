@@ -45,6 +45,16 @@
       "path": "docs/js/vendor/indexeddb/storage-error.js",
       "sourcePath": "packages/indexeddb-data-management/src/storage-error.js",
       "sha256": "4e3c85191342390b2af5879b1e3415caa6a0a9633e1fb0869df22de2df277a11"
+    },
+    {
+      "path": "docs/js/vendor/shared/namespace-registry/src/namespace-registry.js",
+      "sourcePath": "packages/namespace-registry/src/namespace-registry.js",
+      "sha256": "bb5dc8971a5d7d9f35928de933f907d5904e857a444ab19b03225bef45c20bb9"
+    },
+    {
+      "path": "docs/js/vendor/shared/rdf-io/src/rdf-model.js",
+      "sourcePath": "packages/rdf-io/src/rdf-model.js",
+      "sha256": "63ffc23b1496f2a537ea7711f80a9c432b3daacc3c563c5b4b03cb3341301b81"
     }
   ]
 }

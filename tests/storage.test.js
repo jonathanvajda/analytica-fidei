@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openAnalysisRepository } from '../docs/js/adapters/project-storage.js';
 import { createAnalysisProject } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
-import { ODA, RDF, createOdaProjectIris } from '../docs/js/core/oda-rdf.js';
+import { COMMON_NAMESPACE_IRIS, ODA, createOdaProjectIris } from '../docs/js/core/oda-rdf.js';
 
 test('projects survive closing and reopening an IndexedDB connection', async () => {
   const indexedDBRef = new IDBFactory();
@@ -48,7 +48,7 @@ test('repository exposes a named ODA RDF dataset without changing legacy records
   const iris = createOdaProjectIris(project.id);
   expect(dataset.graph.value).toBe(iris.graph);
   expect(dataset.quads.some(item => item.subject.value === iris.document
-    && item.predicate.value === RDF.type && item.object.value === ODA.AnalysisDocument)).toBe(true);
+    && item.predicate.value === COMMON_NAMESPACE_IRIS.rdf.type && item.object.value === ODA.AnalysisDocument)).toBe(true);
   expect(await repository.get(project.id)).toEqual(project);
   repository.close();
 });
