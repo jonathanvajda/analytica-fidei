@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openAnalysisRepository } from '../docs/js/adapters/project-storage.js';
 import { createAnalysisProject } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
+import { ODA, RDF, createOdaProjectIris } from '../docs/js/core/oda-rdf.js';
 
 test('projects survive closing and reopening an IndexedDB connection', async () => {
   const indexedDBRef = new IDBFactory();
@@ -36,6 +37,19 @@ test('passage equality never conflicts because record identity is independent', 
   expect(await repository.list()).toHaveLength(2);
   expect(await repository.get('analysis-one')).toEqual(first);
   expect(await repository.get('analysis-two')).toEqual(second);
+  repository.close();
+});
+
+test('repository exposes a named ODA RDF dataset without changing legacy records', async () => {
+  const repository = await openAnalysisRepository({ indexedDBRef: new IDBFactory() });
+  const project = createAnalysisProject({ id: 'analysis/one', name: 'RDF reading', passage: createPracticePassage('grc') });
+  await repository.save(project);
+  const dataset = await repository.getDataset(project.id);
+  const iris = createOdaProjectIris(project.id);
+  expect(dataset.graph.value).toBe(iris.graph);
+  expect(dataset.quads.some(item => item.subject.value === iris.document
+    && item.predicate.value === RDF.type && item.object.value === ODA.AnalysisDocument)).toBe(true);
+  expect(await repository.get(project.id)).toEqual(project);
   repository.close();
 });
 

@@ -1,5 +1,6 @@
 import { openIndexedDbStore, resolveIdbRequest, runObjectStoreTransaction } from '../vendor/indexeddb/indexeddb-adapter.js';
 import { restoreAnalysisProject } from '../core/project.js';
+import { projectAnalysisToOdaDataset } from '../core/oda-rdf.js';
 import { normalizeEditionCorpus } from '../core/editions.js';
 
 /** Open a local project repository. Inject IndexedDB in headless tests. */
@@ -13,6 +14,10 @@ export async function openAnalysisRepository({ indexedDBRef = globalThis.indexed
     async get(id) {
       const record = await transact('readonly', store => resolveIdbRequest(store.get(id)));
       return record ? restoreAnalysisProject(record) : null;
+    },
+    async getDataset(id) {
+      const record = await transact('readonly', store => resolveIdbRequest(store.get(id)));
+      return record ? projectAnalysisToOdaDataset(record) : null;
     },
     async save(project) {
       const record = restoreAnalysisProject(project);
