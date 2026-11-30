@@ -1,10 +1,11 @@
-const CACHE_NAME = 'analytica-fidei-v15';
+const CACHE_NAME = 'analytica-fidei-v16';
 const SHELL_ASSETS = [
   './', './index.html', './guide.html', './manifest.webmanifest',
   './css/typography.css', './css/workbench.css',
   './icons/analytica-fidei.svg', './icons/analytica-fidei-512.png',
   './js/app.js', './js/core/project.js', './js/core/presentation.js', './js/core/canvas-layout.js', './js/core/mermaid-export.js',
   './js/core/grammatical-landmarks.js',
+  './js/core/oda-rdf.js',
   './js/core/svg-export.js',
   './js/core/connective-suggestions.js',
   './js/core/parsed-analysis-proposals.js',
@@ -16,6 +17,8 @@ const SHELL_ASSETS = [
   './js/vendor/linguistic-adapters/text-spans.js', './js/vendor/linguistic-adapters/token-adapters.js',
   './js/vendor/linguistic-adapters/validation.js', './js/vendor/indexeddb/indexeddb-adapter.js',
   './js/vendor/indexeddb/storage-error.js', './data/editions.json', './data/editions/sblgnt/LICENSE',
+  './js/vendor/shared/namespace-registry/src/namespace-registry.js',
+  './js/vendor/shared/rdf-io/src/rdf-model.js',
 ];
 
 self.addEventListener('install', event => {

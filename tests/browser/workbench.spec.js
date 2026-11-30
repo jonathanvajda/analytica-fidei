@@ -216,6 +216,28 @@ test('crossing groups are rejected while nested groups stay in the same canvas',
   await expect(page.locator('.proposition')).toHaveCount(4);
 });
 
+test('discourse groups collapse, persist, and reopen without losing their analysis', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+  await selectPropositions(page, [1, 2]);
+  await applyGroup(page, 'Subordinate explanation');
+  await expect(page.locator('.canvas-block.proposition')).toHaveCount(2);
+  await expect(page.locator('.canvas-word[aria-label*="proposition"]')).toHaveCount(6);
+  await page.getByRole('button', { name: 'Collapse group Subordinate explanation' }).click();
+  await expect(page.locator('#feedback')).toContainText('analysis and word positions are preserved');
+  await expect(page.locator('.group-badge')).toContainText('2 propositions hidden');
+  await expect(page.locator('.canvas-block.proposition')).toHaveCount(1);
+  await expect(page.locator('.canvas-word[aria-label*="proposition"]')).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.group-badge')).toContainText('2 propositions hidden');
+  await page.getByRole('button', { name: 'Expand group Subordinate explanation' }).click();
+  await expect(page.locator('.canvas-block.proposition')).toHaveCount(2);
+  await expect(page.locator('.canvas-word[aria-label*="proposition"]')).toHaveCount(6);
+  await expect(page.locator('.group-badge')).toContainText('Subordinate explanation');
+});
+
 test('dragging snaps a word into a grid cell, persists it, and supports undo/redo', async ({ page }, testInfo) => {
   await createPracticeProject(page);
   const word = page.locator('.canvas-word').first();

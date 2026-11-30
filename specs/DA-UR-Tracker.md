@@ -2,7 +2,7 @@
 
 Canonical implementation-status register for `DA-Spec_001.md`. Status is limited to
 **Not started**, **Partial**, **Complete**, and **Blocked**. Complete requires the stated
-acceptance criterion and automated coverage where practical. Last reviewed: 2026-11-26.
+acceptance criterion and automated coverage where practical. Last reviewed: 2026-11-29.
 
 ## Project, passage, and source text
 
@@ -83,7 +83,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 |---|---:|---|---|
 | UR-39 | P0 | Complete | Zoom, fit, scroll, and widen while retaining saved positions. |
 | UR-40 | P0 | Partial | Snap every supported object to semantic targets with preview; word-grid snapping works. |
-| UR-41 | P0 | Not started | Collapse/reopen subordinate structures without losing state or layout validity. |
+| UR-41 | P0 | Complete | Collapse/reopen nested discourse groups while preserving propositions, tokens, relations, annotations, saved positions, persistence, and valid compacted layout. |
 | UR-42 | P0 | Partial | Move whole nested structures coherently by keyboard and pointer. |
 | UR-43 | P1 | Partial | Independently toggle all annotation/gloss layers; current gloss/landmark slices work. |
 | UR-44 | P0 | Not started | Download valid JSON-LD and Turtle that round-trip canonical semantics. |

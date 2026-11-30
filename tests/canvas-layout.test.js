@@ -1,7 +1,8 @@
 import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, addAnalysisGroup, addAnalysisRelation,
-  restoreAnalysisProject } from '../docs/js/core/project.js';
+  restoreAnalysisProject, removeAnalysisGroup } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
-import { computeAnalysisCanvas, placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas } from '../docs/js/core/canvas-layout.js';
+import { computeAnalysisCanvas, placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas,
+  setAnalysisGroupCollapsed } from '../docs/js/core/canvas-layout.js';
 
 const createProject = language => createAnalysisProject({ id: 'test', name: 'Grid', passage: createPracticePassage(language) });
 const wordIds = project => adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
@@ -65,6 +66,40 @@ test('expanding a proposition shifts following blocks and their bracket endpoint
   expect(after.groups[0].bottom).toBeGreaterThan(before.groups[0].bottom);
   expect(after.blocks[0].relations[0]).toEqual(project.relations[0]);
   expect(after.blocks[0].bottom).toBeLessThan(after.blocks[1].top);
+});
+
+test('collapsing and reopening a group preserves semantics and saved word positions', () => {
+  let project = createProject();
+  const ids = wordIds(project);
+  project = addAnalysisProposition(project, { id: 'p1', tokenIds: ids.slice(0, 3) });
+  project = addAnalysisProposition(project, { id: 'p2', tokenIds: ids.slice(3, 6) });
+  project = addAnalysisGroup(project, { id: 'g', propositionIds: ['p1', 'p2'], label: 'Subordinate material' });
+  project = placeAnalysisCanvasWord(project, { tokenId: ids[0], column: 9, row: 2 });
+  const semanticSnapshot = structuredClone({ propositions: project.propositions, groups: project.groups, relations: project.relations });
+  const collapsed = setAnalysisGroupCollapsed(project, 'g', true);
+  const collapsedCanvas = computeAnalysisCanvas(collapsed);
+  expect(collapsed.layout.words).toEqual(project.layout.words);
+  expect(collapsedCanvas.groups.find(group => group.id === 'g').collapsed).toBe(true);
+  expect(collapsedCanvas.blocks.filter(block => block.hidden).map(block => block.id)).toContain('p2');
+  expect(collapsedCanvas.blocks.find(block => block.id === 'p1').words).toEqual([]);
+  const reopened = setAnalysisGroupCollapsed(collapsed, 'g', false);
+  expect({ propositions: reopened.propositions, groups: reopened.groups, relations: reopened.relations }).toEqual(semanticSnapshot);
+  expect(computeAnalysisCanvas(reopened).blocks.find(block => block.id === 'p1').words.map(word => word.id)).toEqual(ids.slice(0, 3));
+  expect(reopened.layout.words).toEqual(project.layout.words);
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(collapsed)))).toEqual(collapsed);
+});
+
+test('collapsed state rejects unknown groups and is removed when its group is deleted', () => {
+  let project = createProject();
+  const ids = wordIds(project);
+  project = addAnalysisProposition(project, { id: 'p1', tokenIds: ids.slice(0, 2) });
+  project = addAnalysisProposition(project, { id: 'p2', tokenIds: ids.slice(2, 4) });
+  project = addAnalysisGroup(project, { id: 'g', propositionIds: ['p1', 'p2'] });
+  expect(() => setAnalysisGroupCollapsed(project, 'missing', true)).toThrow(/known/);
+  const collapsed = setAnalysisGroupCollapsed(project, 'g', true);
+  expect(() => restoreAnalysisProject({ ...collapsed, layout: { ...collapsed.layout, collapsedGroupIds: ['missing'] } })).toThrow(/known/);
+  const withoutGroup = removeAnalysisGroup(collapsed, 'g');
+  expect(withoutGroup.layout.collapsedGroupIds).toEqual([]);
 });
 
 test('positions survive JSON restoration and old v1 backups still open', () => {

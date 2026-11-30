@@ -10,7 +10,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
   rejectParsedAnalysisProposal, restoreParsedAnalysisProposal } from './core/project.js';
-import { placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas } from './core/canvas-layout.js';
+import { placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas, setAnalysisGroupCollapsed } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
 import { createUiElement as el, downloadProjectBackup, downloadTextFile, downloadSvgPng, safeFileStem } from './ui/dom.js';
@@ -202,6 +202,11 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     selectedGroups.delete(id);
     await persistProject(removeAnalysisGroup(project, id));
     report('Group removed. Its propositions and unrelated relationships were retained.');
+  }),
+  onSetGroupCollapsed: (id, collapsed) => runUiOperation(async () => {
+    await persistProject(setAnalysisGroupCollapsed(project, id, collapsed));
+    report(collapsed ? 'Discourse group collapsed. Its analysis and word positions are preserved.'
+      : 'Discourse group reopened with its saved analysis and positions.');
   }),
   onRemovePropositionAnchor: (propositionId, tokenId) => runUiOperation(async () => {
     await persistProject(removeAnalysisPropositionAnchor(project, { propositionId, tokenId }));

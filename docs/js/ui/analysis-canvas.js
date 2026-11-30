@@ -28,7 +28,7 @@ function positionElement(element, left, top, width) {
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
   onMoveWord, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup, onRemovePropositionAnchor,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
-  onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor }) {
+  onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed }) {
   let model;
   let state;
   let zoom = 1;
@@ -167,13 +167,17 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   }
 
   function renderGroupLabels() {
-    return model.groups.map(group => {
+    return model.groups.filter(group => !group.hidden).map(group => {
       const number = state.project.groups.findIndex(item => item.id === group.id) + 1;
       const select = el('input', { type: 'checkbox', 'aria-label': `Select group ${number}` });
       select.checked = state.selectedGroups.has(group.id);
       select.addEventListener('change', () => onToggleGroup(group.id, select.checked));
       const edit = el('button', { text: 'Edit', 'aria-label': `Edit group ${group.label || 'Discourse group'}` });
       edit.addEventListener('click', () => onEditGroup(group.id));
+      const collapse = el('button', { text: group.collapsed ? 'Expand' : 'Collapse',
+        'aria-label': `${group.collapsed ? 'Expand' : 'Collapse'} group ${group.label || number}`,
+        'aria-expanded': String(!group.collapsed) });
+      collapse.addEventListener('click', () => onSetGroupCollapsed(group.id, !group.collapsed));
       const remove = el('button', { text: '×', 'aria-label': `Ungroup ${group.label || 'propositions'}` });
       remove.addEventListener('click', () => onRemoveGroup(group.id));
       const anchors = (group.anchors ?? []).map(anchor => {
@@ -186,13 +190,14 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         ]);
       });
       return positionElement(el('div', { className: 'group-badge', title: group.label || 'Discourse group' },
-        [el('label', {}, [select, el('span', { text: `G${number}: ${group.label || 'Discourse group'}` })]), ...anchors, edit, remove]), model.gutter, group.top - 12);
+        [el('label', {}, [select, el('span', { text: `G${number}: ${group.label || 'Discourse group'}${group.collapsed ? ` · ${group.propositionIds.length} propositions hidden` : ''}` })]),
+          ...anchors, collapse, edit, remove]), model.gutter, group.top - 12);
     });
   }
 
   function renderGroupBrackets() {
     return svgElement('svg', { class: 'canvas-brackets', width: model.width, height: model.height, 'aria-hidden': true },
-      model.groups.map(group => svgElement('path', { class: 'bracket', 'data-group-id': group.id,
+      model.groups.filter(group => !group.hidden).map(group => svgElement('path', { class: 'bracket', 'data-group-id': group.id,
         d: `M ${model.gutter - 52} ${group.top} H ${group.x + 8} Q ${group.x} ${group.top} ${group.x} ${group.top + 8} V ${group.bottom - 8} Q ${group.x} ${group.bottom} ${group.x + 8} ${group.bottom} H ${model.gutter - 52}` })));
   }
 
@@ -202,7 +207,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       if (propositionIndex >= 0) return `P${propositionIndex + 1}`;
       return `G${state.project.groups.findIndex(item => item.id === id) + 1}`;
     };
-    const chips = model.blocks.filter(block => block.relations.length).map(block => positionElement(el('div', { className: 'relation-chips' },
+    const chips = model.blocks.filter(block => !block.hidden && block.relations.length).map(block => positionElement(el('div', { className: 'relation-chips' },
       block.relations.map(relation => {
         const traced = state.argumentTrace?.relationIds.includes(relation.id);
         const button = el('button', { className: `relation-chip${traced ? ' is-traced' : ''}`, text: `${relation.label} → ${number(relation.to)}`,
@@ -256,7 +261,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     widths = measureTokenWidths(state.project);
     model = computeAnalysisCanvas(state.project, { tokenWidths: widths });
     root.style.height = `${model.height}px`;
-    root.replaceChildren(renderGroupBrackets(), ...model.blocks.flatMap(renderBlock), ...renderGroupLabels(), ...renderRelations());
+    root.replaceChildren(renderGroupBrackets(), ...model.blocks.filter(block => !block.hidden).flatMap(renderBlock), ...renderGroupLabels(), ...renderRelations());
     applyZoom();
   }
 
@@ -325,7 +330,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (event.clientY < bounds.top + 24) viewport.scrollTop -= 16;
     const rect = root.getBoundingClientRect();
     const localY = (event.clientY - rect.top) / zoom;
-    const hovered = model.blocks.find(block => localY >= block.top && localY < block.bottom);
+    const hovered = model.blocks.find(block => !block.hidden && localY >= block.top && localY < block.bottom);
     const crossingBoundary = hovered && hovered.kind !== drag.block.kind;
     const targetBlock = crossingBoundary ? hovered : drag.block;
     if (drag.targetBlock?.id !== targetBlock.id) {

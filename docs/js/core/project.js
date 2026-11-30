@@ -98,7 +98,10 @@ export function restoreAnalysisProject(value) {
   // Old v1 backups have no layout. Keep their semantic content and derive initial placement.
   if (value.layout === undefined) return project;
   const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
-  return { ...project, layout: normalizeAnalysisPresentation(value.layout, tokenIds) };
+  const layout = normalizeAnalysisPresentation(value.layout, tokenIds);
+  requireAnalysisCondition(layout.collapsedGroupIds.every(id => project.groups.some(group => group.id === id)),
+    'Collapsed presentation state must refer to known discourse groups.');
+  return { ...project, layout };
 }
 
 /** Import external parse assertions as reviewable drafts; accepted analysis is unchanged. */
@@ -474,7 +477,9 @@ export function removeAnalysisGroup(project, id) {
   const relationIds = new Set(project.relations.filter(item => item.from === id || item.to === id).map(item => item.id));
   return { ...project, groups: project.groups.filter(item => item.id !== id),
     relations: project.relations.filter(item => item.from !== id && item.to !== id),
-    notes: (project.notes ?? []).filter(item => item.targetType !== 'relation' || !relationIds.has(item.targetId)) };
+    notes: (project.notes ?? []).filter(item => item.targetType !== 'relation' || !relationIds.has(item.targetId)),
+    ...(project.layout ? { layout: { ...project.layout,
+      collapsedGroupIds: (project.layout.collapsedGroupIds ?? []).filter(groupId => groupId !== id) } } : {}) };
 }
 
 function analysisEndpointIds(project) {

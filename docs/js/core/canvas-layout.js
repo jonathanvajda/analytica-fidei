@@ -72,10 +72,21 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
     start: project.propositions.findIndex(item => item.id === group.propositionIds[0]),
     end: project.propositions.findIndex(item => item.id === group.propositionIds.at(-1)) }));
   for (const group of groups) group.depth = groups.filter(other => other.id !== group.id && other.start <= group.start && other.end >= group.end).length;
+  const collapsedIds = new Set(presentation.collapsedGroupIds);
+  const activeCollapsedGroups = groups.filter(group => collapsedIds.has(group.id)
+    && !groups.some(ancestor => ancestor.id !== group.id && collapsedIds.has(ancestor.id)
+      && ancestor.start <= group.start && ancestor.end >= group.end));
+  const collapsedByProposition = new Map();
+  for (const group of activeCollapsedGroups) for (const id of group.propositionIds) collapsedByProposition.set(id, group);
+  for (const group of groups) group.hidden = activeCollapsedGroups.some(ancestor => ancestor.id !== group.id
+    && ancestor.start <= group.start && ancestor.end >= group.end);
   const gutter = Math.max(110, 90 + groups.reduce((max, group) => Math.max(max, group.depth + 1), 0) * 24);
   const blocks = collectCanvasBlocks(project, unit.tokens);
   let cursorY = 36;
   for (const block of blocks) {
+    const collapsedGroup = collapsedByProposition.get(block.id);
+    block.hidden = Boolean(collapsedGroup && collapsedGroup.propositionIds[0] !== block.id);
+    block.collapsedGroupId = collapsedGroup?.propositionIds[0] === block.id ? collapsedGroup.id : null;
     block.rtl = /^(hbo|he|arc)(-|$)/.test(unit.source.language);
     block.starts = groups.filter(group => group.propositionIds[0] === block.id).sort((a, b) => a.depth - b.depth);
     block.relations = project.relations.filter(relation => {
@@ -83,14 +94,30 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
       return (sourceGroup?.propositionIds[0] ?? relation.from) === block.id;
     });
     block.top = cursorY;
+    if (block.hidden) {
+      block.headingY = cursorY;
+      block.wordY = cursorY;
+      block.words = [];
+      block.bottom = cursorY;
+      continue;
+    }
     block.headingY = cursorY + block.starts.length * 30;
     block.wordY = block.headingY + 32 + (block.relations.length ? 34 : 0);
-    block.words = arrangeBlockWords(block, presentation, tokenWidths);
+    block.words = block.collapsedGroupId ? [] : arrangeBlockWords(block, presentation, tokenWidths);
     const endingGroups = groups.filter(group => group.propositionIds.at(-1) === block.id).length;
-    block.bottom = block.wordY + (Math.max(0, ...block.words.map(word => word.row)) + 1) * CANVAS_ROW_HEIGHT + 16 + endingGroups * 6;
+    block.bottom = block.collapsedGroupId ? block.wordY + 28
+      : block.wordY + (Math.max(0, ...block.words.map(word => word.row)) + 1) * CANVAS_ROW_HEIGHT + 16 + endingGroups * 6;
     cursorY = block.bottom + 20;
   }
   const byId = new Map(blocks.map(block => [block.id, block]));
+  for (const group of activeCollapsedGroups) {
+    const representative = byId.get(group.propositionIds[0]);
+    for (const id of group.propositionIds.slice(1)) {
+      const block = byId.get(id);
+      if (block) Object.assign(block, { top: representative.top, headingY: representative.headingY,
+        wordY: representative.wordY, bottom: representative.bottom });
+    }
+  }
   for (const group of groups) {
     const first = byId.get(group.propositionIds[0]);
     const last = byId.get(group.propositionIds.at(-1));
@@ -98,6 +125,7 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
     group.top = first.top + first.starts.findIndex(item => item.id === group.id) * 30 + 12;
     const sharedEndAncestors = groups.filter(other => other.end === group.end && other.depth < group.depth).length;
     group.bottom = last.bottom - 8 - sharedEndAncestors * 6;
+    group.collapsed = collapsedIds.has(group.id);
   }
   return { unit, presentation, gutter, blocks, groups,
     width: gutter + presentation.columns * CANVAS_CELL_WIDTH + 48, height: Math.max(580, cursorY + 100) };
@@ -128,7 +156,8 @@ export function placeAnalysisCanvasWord(project, { tokenId, column, row }, { tok
 
 /** Reset visual placement without deleting any analysis. */
 export function resetAnalysisCanvas(project) {
-  return { ...project, layout: { columns: project.layout?.columns ?? 36, words: {} } };
+  return { ...project, layout: { columns: project.layout?.columns ?? 36, words: {},
+    collapsedGroupIds: [...(project.layout?.collapsedGroupIds ?? [])] } };
 }
 
 /** Grow the horizontal grid without changing any word coordinates or semantics. */
@@ -139,4 +168,15 @@ export function widenAnalysisCanvas(project, additionalColumns = 12) {
   const columns = Math.min(MAX_CANVAS_COLUMNS, presentation.columns + additionalColumns);
   if (columns === presentation.columns) throw new Error('The canvas has reached its maximum supported width.');
   return { ...project, layout: { ...presentation, columns } };
+}
+
+/** Collapse or reopen a discourse group without changing semantic entities or word coordinates. */
+export function setAnalysisGroupCollapsed(project, groupId, collapsed) {
+  if (!project.groups.some(group => group.id === groupId)) throw new Error('Choose a known discourse group.');
+  if (typeof collapsed !== 'boolean') throw new Error('Collapsed state must be true or false.');
+  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
+  const ids = new Set(presentation.collapsedGroupIds);
+  if (collapsed) ids.add(groupId); else ids.delete(groupId);
+  return { ...project, layout: { ...presentation, collapsedGroupIds: [...ids] } };
 }
