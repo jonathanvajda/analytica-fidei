@@ -1,10 +1,11 @@
-const CACHE_NAME = 'analytica-fidei-v16';
+const CACHE_NAME = 'analytica-fidei-v17';
 const SHELL_ASSETS = [
   './', './index.html', './guide.html', './manifest.webmanifest',
   './css/typography.css', './css/workbench.css',
   './icons/analytica-fidei.svg', './icons/analytica-fidei-512.png',
   './js/app.js', './js/core/project.js', './js/core/presentation.js', './js/core/canvas-layout.js', './js/core/mermaid-export.js',
   './js/core/grammatical-landmarks.js',
+  './js/core/linguistic-annotation-display.js',
   './js/core/oda-rdf.js',
   './js/core/svg-export.js',
   './js/core/connective-suggestions.js',

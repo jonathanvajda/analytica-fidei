@@ -583,6 +583,32 @@ test('a supplied Hebrew written/read alternative is inspectable without replacin
   await expect(page.locator('.reading-alternative')).toContainText('Read: היא');
 });
 
+test('word inspection shows every supplied lexical annotation with scheme and provenance', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);
+  const passage = {
+    source: { sourceId: 'parsed-greek', version: '2026.1', language: 'grc',
+      provenance: { providerId: 'fixture-provider', license: 'CC BY 4.0' } },
+    unitKey: 'John.1.1', morphologyScheme: 'fixture-morphology',
+    records: [{ id: 'w1', text: 'λόγος', lemma: 'λόγος', morph: 'N-NSM', pos: 'noun', strongs: 'G3056' }],
+  };
+  await page.getByText('Practice texts & single-passage import', { exact: true }).click();
+  await page.locator('#project-name').fill('Lexical inspection');
+  await page.locator('#passage-file').setInputFiles({ name: 'lexical.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(passage)) });
+  await page.locator('.canvas-word').dblclick();
+  const details = page.locator('#word-details');
+  await expect(details.locator('.linguistic-annotation')).toHaveCount(4);
+  await expect(details.getByRole('region', { name: 'Lemma' })).toContainText('λόγος');
+  await expect(details.getByRole('region', { name: 'Morphology' })).toContainText('N-NSM');
+  await expect(details.getByRole('region', { name: 'Morphology' })).toContainText('fixture-morphology');
+  await expect(details.getByRole('region', { name: 'Part of speech' })).toContainText('noun');
+  await expect(details.getByRole('region', { name: 'Lexical reference' })).toContainText('G3056');
+  await expect(details).toContainText('providerId: fixture-provider');
+  await expect(details).toContainText('sourceId: parsed-greek');
+  await expect(details).toContainText('version: 2026.1');
+  await expect(details).toContainText('license: CC BY 4.0');
+});
+
 test('supplied lexical glosses form a persistent optional canvas layer', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);

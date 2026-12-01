@@ -22,6 +22,7 @@ import { createAnalysisSvg } from './core/svg-export.js';
 import { collectGrammaticalLandmarks, GRAMMATICAL_LANDMARK_TYPES } from './core/grammatical-landmarks.js';
 import { suggestConnectiveCues } from './core/connective-suggestions.js';
 import { createEditionBrowser } from './ui/edition-browser.js';
+import { describeLinguisticAnnotation } from './core/linguistic-annotation-display.js';
 
 const $ = selector => document.querySelector(selector);
 const THEME_STORAGE_KEY = 'analytica-fidei-theme';
@@ -437,11 +438,23 @@ function inspectCanvasWord(id) {
   const notes = (project.notes ?? []).filter(item => item.targetType === 'token' && item.targetId === id);
   const connectiveSuggestion = suggestConnectiveCues(project, { includeRejected: true }).get(id);
   const annotationElement = item => {
-    if (item.kind !== 'readingAlternative') return el('p', { text: `${item.kind}: ${typeof item.value === 'string' ? item.value : JSON.stringify(item.value)} · ${item.scheme ?? 'unspecified scheme'} · ${item.status} · ${item.provenance.providerId}` });
+    const description = describeLinguisticAnnotation(item);
+    if (item.kind !== 'readingAlternative') return el('section', { className: 'linguistic-annotation', 'data-kind': item.kind,
+      'aria-label': description.label }, [
+      el('h3', { text: description.label }),
+      el('p', { className: 'annotation-value', text: description.value, lang: item.language ?? token.language, dir: 'auto' }),
+      el('dl', { className: 'annotation-metadata small' }, [
+        el('dt', { text: 'Scheme' }), el('dd', { text: description.scheme }),
+        el('dt', { text: 'Status' }), el('dd', { text: description.status }),
+        el('dt', { text: 'Provenance' }), el('dd', {}, description.provenance.length
+          ? description.provenance.map(entry => el('span', { text: `${entry.key}: ${entry.value}` }))
+          : [el('span', { text: 'Not supplied' })]),
+      ]),
+    ]);
     return el('section', { className: 'reading-alternative', 'aria-label': 'Supplied written and read alternative' }, [
       el('p', {}, [el('strong', { text: 'Written: ' }), el('bdi', { text: item.value.written, lang: token.language, dir: 'auto' })]),
       el('p', {}, [el('strong', { text: 'Read: ' }), el('bdi', { text: item.value.read, lang: item.language ?? token.language, dir: 'auto' })]),
-      el('p', { className: 'small subtle', text: `${item.value.type ?? 'reading alternative'} · ${item.scheme ?? 'unspecified scheme'} · ${item.status} · ${item.provenance.providerId}` }),
+      el('p', { className: 'small subtle', text: `${item.value.type ?? 'reading alternative'} · ${description.scheme} · ${description.status} · ${description.provenance.map(entry => `${entry.key}: ${entry.value}`).join(' · ')}` }),
     ]);
   };
   closeEditors(); showInspector(); $('#inspector-empty').hidden = true; $('#word-inspector').hidden = false;

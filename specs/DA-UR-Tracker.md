@@ -19,7 +19,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-08 | P0 | Complete | Display each immutable source token once in edition order before analysis. |
 | UR-09 | P0 | Complete | Stage supplied ranges and move contiguous spans into propositions without altering text. |
 | UR-10 | P0 | Complete | Always distinguish assigned proposition tokens from unassigned source tokens. |
-| UR-11 | P1 | Partial | Inspect every supplied lemma, morphology, POS, and lexical reference with scheme and provenance. |
+| UR-11 | P1 | Complete | Inspect every supplied lemma, morphology, POS, and lexical reference with value, scheme, status, language where applicable, and complete provider provenance. |
 | UR-12 | P1 | Partial | Independently toggle supplied supporting-language data and explicitly report unavailable coverage. |
 | UR-13 | P0 | Complete | Recalculate and display all remaining unassigned material after every edit. |
 | UR-14 | P0 | Complete | Analyze multi-verse ranges while preserving verse and token identities. |
