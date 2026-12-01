@@ -378,6 +378,41 @@ test('an explicit verb can be defined once and reused implicitly in another prop
   await expect(page.locator('#constituent-library')).toBeHidden();
 });
 
+test('competing participial functions remain unresolved until the user selects one', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 4);
+  await page.locator('.canvas-word').nth(1).click();
+  await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Assign role', exact: true }).click();
+  await page.locator('#role-label').fill('speaking');
+  await page.locator('#role-type').selectOption('modifier');
+  await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
+
+  await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Analyze participle', exact: true }).click();
+  const form = page.locator('#participle-form');
+  await form.getByLabel('Temporal').check();
+  await form.getByLabel('Causal').check();
+  await page.locator('#participle-note').fill('The context permits either temporal or causal force.');
+  await page.getByRole('button', { name: 'Save participial analysis', exact: true }).click();
+  await expect(page.locator('#feedback')).toContainText('unresolved possibilities');
+  await expect(page.locator('.semantic-badge.participial')).toContainText('Temporal / Causal · unresolved');
+
+  await page.getByRole('button', { name: 'Edit participial analysis speaking' }).click();
+  await page.locator('#participle-status').selectOption('accepted');
+  await page.getByRole('button', { name: 'Save participial changes' }).click();
+  await expect(page.locator('#feedback')).toContainText('exactly one function');
+  await form.getByLabel('Temporal').uncheck();
+  await page.getByRole('button', { name: 'Save participial changes' }).click();
+  await expect(page.locator('.semantic-badge.participial')).toContainText('Causal · accepted');
+  await page.reload();
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.semantic-badge.participial')).toContainText('Causal · accepted');
+  await expect(page.locator('.semantic-badge.participial')).toHaveAttribute('title', 'The context permits either temporal or causal force.');
+  await page.getByRole('button', { name: 'Remove participial analysis speaking' }).click();
+  await expect(page.locator('.semantic-badge.participial')).toHaveCount(0);
+});
+
 test('role and connective actions remain visible when enabled on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await createPracticeProject(page);

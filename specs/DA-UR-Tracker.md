@@ -2,7 +2,7 @@
 
 Canonical implementation-status register for `DA-Spec_001.md`. Status is limited to
 **Not started**, **Partial**, **Complete**, and **Blocked**. Complete requires the stated
-acceptance criterion and automated coverage where practical. Last reviewed: 2026-11-29.
+acceptance criterion and automated coverage where practical. Last reviewed: 2026-11-30.
 
 ## Project, passage, and source text
 
@@ -51,7 +51,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-24 | P0 | Complete | Assign/remove typed proposition roles for explicit or reused constituents. |
 | UR-25 | P0 | Complete | Create, edit, and remove modifier dependencies without dangling references. |
 | UR-26 | P1 | Complete | Assign/revise general, attributive, predicative, and substantive adjective functions. |
-| UR-27 | P1 | Not started | Record competing participial functions without forcing one interpretation. |
+| UR-27 | P1 | Complete | Create, edit, persist, resolve, and remove participial-function analyses; retain multiple qualified candidates as unresolved and require exactly one candidate before acceptance. |
 | UR-28 | P1 | Complete | Reuse one constituent implicitly without duplicating source coverage. |
 | UR-29 | P0 | Complete | Undo, redo, and revise current semantic and presentation commands. |
 | UR-30 | P1 | Complete | Categorize, edit, persist, and delete notes across supported target types. |

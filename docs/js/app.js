@@ -6,6 +6,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   addAnalysisConstituent, updateAnalysisConstituent, removeAnalysisConstituent,
   attachAnalysisConstituent, detachAnalysisConstituent,
   MODIFIER_FUNCTIONS, addAnalysisDependency, updateAnalysisDependency, removeAnalysisDependency,
+  PARTICIPIAL_FUNCTIONS, addParticipialFunctionAnalysis, updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
@@ -73,6 +74,7 @@ let editingNoteId = null;
 let noteDraftTarget = null;
 let editingGroupId = null;
 let editingDependencyId = null;
+let editingParticipialAnalysisId = null;
 let operationQueue = Promise.resolve();
 let undoStack = [];
 let redoStack = [];
@@ -103,7 +105,7 @@ function closeSettings() {
 }
 
 function closeEditors() {
-  for (const selector of ['#group-form', '#relation-form', '#anchor-form', '#role-form', '#modifier-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
+  for (const selector of ['#group-form', '#relation-form', '#anchor-form', '#role-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
   $('#context-drawer').hidden = true;
   $('#toggle-inspector').setAttribute('aria-expanded', 'false');
   $('#inspector-empty').hidden = false;
@@ -220,6 +222,10 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
   onEditDependency: openDependencyEditor,
   onRemoveDependency: id => runUiOperation(async () => {
     await persistProject(removeAnalysisDependency(project, id)); report('Modifier analysis removed. Constituents and roles were retained.');
+  }),
+  onEditParticipialAnalysis: openParticipialAnalysisEditor,
+  onRemoveParticipialAnalysis: id => runUiOperation(async () => {
+    await persistProject(removeParticipialFunctionAnalysis(project, id)); report('Participial function analysis removed. Constituent and source words were retained.');
   }),
   onEditNote: openNoteEditor,
   onRemoveNote: id => runUiOperation(async () => {
@@ -402,6 +408,7 @@ function updateCanvasActions() {
   $('#open-role').disabled = selectedPropositions.size !== 1 || (!selectedTokens.size && !project.constituents.length);
   const selectedProposition = project.propositions.find(item => selectedPropositions.has(item.id));
   $('#open-modifier').disabled = !selectedProposition || !(selectedProposition.constituentRoles?.length);
+  $('#open-participle').disabled = !selectedProposition || !(selectedProposition.constituentRoles?.length);
   $('#open-note').disabled = !((selectedTokens.size === 1 && selectedPropositions.size === 0) ||
     (selectedTokens.size === 0 && selectedPropositions.size === 1));
   $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
@@ -719,6 +726,54 @@ $('#modifier-form').addEventListener('submit', event => {
     const next = revised ? updateAnalysisDependency(project, input) : addAnalysisDependency(project, input);
     editingDependencyId = null; selectedPropositions.clear(); closeEditors();
     await persistProject(next); report(revised ? 'Modifier analysis updated.' : 'Modifier analysis saved.');
+  });
+});
+
+function constituentDisplayName(id) {
+  const constituent = project.constituents.find(item => item.id === id);
+  return constituent?.label || activeUnit().tokens.filter(token => constituent?.tokenIds.includes(token.id)).map(token => token.text).join(' ') || 'constituent';
+}
+
+function openParticipialAnalysisEditor(id = null) {
+  editingParticipialAnalysisId = id;
+  const analysis = id ? project.participialAnalyses.find(item => item.id === id) : null;
+  const propositionId = analysis?.propositionId ?? [...selectedPropositions][0];
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  const constituentIds = [...new Set((proposition?.constituentRoles ?? []).map(item => item.constituentId))];
+  $('#participle-constituent').replaceChildren(...constituentIds.map(constituentId =>
+    el('option', { value: constituentId, text: constituentDisplayName(constituentId) })));
+  $('#participle-constituent').value = analysis?.constituentId ?? constituentIds[0] ?? '';
+  const selected = new Set(analysis?.candidateFunctionIds ?? []);
+  const categories = [...new Set(PARTICIPIAL_FUNCTIONS.map(item => item.category))];
+  $('#participle-functions').replaceChildren(el('legend', { text: 'Possible functions' }), ...categories.flatMap(category => [
+    el('p', { className: 'participial-category', text: category }),
+    ...PARTICIPIAL_FUNCTIONS.filter(item => item.category === category).map(item => {
+      const checkbox = el('input', { type: 'checkbox', value: item.id, title: item.description });
+      checkbox.checked = selected.has(item.id);
+      return el('label', { title: item.description }, [checkbox, el('span', { text: item.label })]);
+    }),
+  ]));
+  $('#participle-status').value = analysis?.status ?? 'unresolved';
+  $('#participle-note').value = analysis?.note ?? '';
+  $('#participle-form').dataset.propositionId = propositionId;
+  $('#participle-form-title').textContent = analysis ? 'Edit participial analysis' : 'Analyze participial function';
+  $('#save-participle').textContent = analysis ? 'Save participial changes' : 'Save participial analysis';
+  openCanvasEditor('#participle-form');
+}
+
+$('#open-participle').addEventListener('click', () => openParticipialAnalysisEditor());
+$('#participle-form').addEventListener('submit', event => {
+  event.preventDefault();
+  runUiOperation(async () => {
+    const candidateFunctionIds = [...$('#participle-functions').querySelectorAll('input:checked')].map(input => input.value);
+    const input = { id: editingParticipialAnalysisId ?? crypto.randomUUID(), propositionId: event.currentTarget.dataset.propositionId,
+      constituentId: $('#participle-constituent').value, candidateFunctionIds,
+      status: $('#participle-status').value, note: $('#participle-note').value };
+    const revised = Boolean(editingParticipialAnalysisId);
+    const next = revised ? updateParticipialFunctionAnalysis(project, input) : addParticipialFunctionAnalysis(project, input);
+    editingParticipialAnalysisId = null; selectedPropositions.clear(); closeEditors();
+    await persistProject(next); report(revised ? 'Participial function analysis updated.'
+      : candidateFunctionIds.length > 1 ? 'Competing participial functions saved as unresolved possibilities.' : 'Participial function analysis saved.');
   });
 });
 

@@ -73,7 +73,7 @@
         <aside id="context-drawer" class="context-drawer" hidden aria-label="Contextual inspector">
         <div class="drawer-heading"><h2>Inspector</h2><button class="quiet" id="close-inspector" aria-label="Close inspector">✕</button></div>
         <p id="inspector-empty" class="small subtle">Select a word for details, or select propositions and discourse groups to connect their ideas.</p>
-        <div class="toolbar inspector-actions" aria-label="Contextual analysis actions"><button id="open-role" disabled>Assign role</button><button id="open-modifier" disabled>Analyze modifier</button><button id="open-anchor" disabled>Anchor connective</button><button id="open-note" disabled>Add note</button></div>
+        <div class="toolbar inspector-actions" aria-label="Contextual analysis actions"><button id="open-role" disabled>Assign role</button><button id="open-modifier" disabled>Analyze modifier</button><button id="open-participle" disabled>Analyze participle</button><button id="open-anchor" disabled>Anchor connective</button><button id="open-note" disabled>Add note</button></div>
         <section id="constituent-library" class="constituent-library" hidden aria-labelledby="constituent-library-title"><h3 id="constituent-library-title" class="section-label">Reusable constituents</h3><div id="constituent-list"></div></section>
         <section id="proposal-review" class="proposal-review" hidden aria-labelledby="proposal-review-title"><h3 id="proposal-review-title" class="section-label">Parsed-analysis proposals</h3><p id="proposal-summary" class="small subtle"></p><div id="proposal-list"></div></section>
         <form id="group-form" class="canvas-popover" hidden>
@@ -121,6 +121,15 @@
           <label for="modifier-target">Modified constituent</label><select id="modifier-target"></select>
           <p class="small subtle">Attributive, predicative, and general modifiers require a different target in this proposition. A substantive adjective stands as a nominal and has no target.</p>
           <button id="save-modifier" class="primary" type="submit">Save modifier analysis</button>
+        </form>
+        <form id="participle-form" class="canvas-popover" hidden>
+          <div class="popover-heading"><strong id="participle-form-title">Analyze participial function</strong><button type="button" class="quiet" data-close-popover aria-label="Close participle editor">×</button></div>
+          <label for="participle-constituent">Participial constituent</label><select id="participle-constituent" required></select>
+          <fieldset id="participle-functions" class="compact-options"><legend>Possible functions</legend></fieldset>
+          <label for="participle-status">Interpretation status</label><select id="participle-status"><option value="unresolved">Unresolved possibilities</option><option value="accepted">Accepted interpretation</option></select>
+          <label for="participle-note">Reasoning <span class="subtle">(optional)</span></label><textarea id="participle-note" maxlength="1000" rows="3" placeholder="Why do these readings remain plausible?"></textarea>
+          <p class="small subtle">Select every contextually plausible function. Multiple candidates must remain unresolved; accepting an interpretation requires exactly one candidate.</p>
+          <button id="save-participle" class="primary" type="submit">Save participial analysis</button>
         </form>
         <form id="note-form" class="canvas-popover" hidden>
           <div class="popover-heading"><strong id="note-form-title">Add an analysis note</strong><button type="button" class="quiet" data-close-popover aria-label="Close note editor">×</button></div>

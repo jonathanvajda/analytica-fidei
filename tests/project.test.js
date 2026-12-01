@@ -8,7 +8,8 @@ import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, ad
   traceAnalysisArgument,
   addAnalysisTokenToProposition, removeAnalysisPropositionAnchor, detachAnalysisConstituent,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
-  updateAnalysisRelation, removeAnalysisRelation } from '../docs/js/core/project.js';
+  updateAnalysisRelation, removeAnalysisRelation, addParticipialFunctionAnalysis,
+  updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
 import { segmentLinguisticWords } from '../docs/js/vendor/linguistic-adapters/index.js';
 
@@ -124,6 +125,37 @@ test('argument tracing finds the connected semantic component in stable order', 
   project = addAnalysisRelation(project, { id: 'r2', from: 'p2', to: 'p1', type: 'reason' });
   expect(traceAnalysisArgument(project, 'r2')).toEqual({ propositionIds: ['p0', 'p1', 'p2'], relationIds: ['r1', 'r2'] });
   expect(() => traceAnalysisArgument(project, 'missing')).toThrow(/known/);
+});
+
+test('competing participial functions remain unresolved until one is deliberately accepted', () => {
+  let project = fixture();
+  const ids = adaptAnalysisPassage(project.passage).tokens.map(item => item.id);
+  project = addAnalysisProposition(project, { id: 'p', tokenIds: ids.slice(0, 4) });
+  project = addAnalysisConstituent(project, { id: 'participle', tokenIds: [ids[1]], label: 'speaking' });
+  project = attachAnalysisConstituent(project, { propositionId: 'p', constituentId: 'participle', role: 'modifier', realization: 'explicit' });
+  project = addParticipialFunctionAnalysis(project, { id: 'pa', propositionId: 'p', constituentId: 'participle',
+    candidateFunctionIds: ['adverbial-temporal', 'adverbial-causal'], status: 'unresolved', note: 'Context permits either.' });
+  expect(project.participialAnalyses[0]).toMatchObject({ candidateFunctionIds: ['adverbial-temporal', 'adverbial-causal'], status: 'unresolved' });
+  expect(() => updateParticipialFunctionAnalysis(project, { ...project.participialAnalyses[0], status: 'accepted' })).toThrow(/exactly one/);
+  project = updateParticipialFunctionAnalysis(project, { ...project.participialAnalyses[0], candidateFunctionIds: ['adverbial-causal'], status: 'accepted' });
+  expect(project.participialAnalyses[0]).toMatchObject({ candidateFunctionIds: ['adverbial-causal'], status: 'accepted' });
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
+  expect(() => detachAnalysisConstituent(project, { propositionId: 'p', constituentId: 'participle', role: 'modifier' })).toThrow(/participial/);
+  project = removeParticipialFunctionAnalysis(project, 'pa');
+  expect(project.participialAnalyses).toEqual([]);
+});
+
+test('participial analyses require assigned constituents and supported unique candidates', () => {
+  let project = fixture();
+  const ids = adaptAnalysisPassage(project.passage).tokens.map(item => item.id);
+  project = addAnalysisProposition(project, { id: 'p', tokenIds: ids.slice(0, 2) });
+  project = addAnalysisConstituent(project, { id: 'participle', tokenIds: [ids[0]] });
+  const input = { id: 'pa', propositionId: 'p', constituentId: 'participle', status: 'unresolved' };
+  expect(() => addParticipialFunctionAnalysis(project, { ...input, candidateFunctionIds: ['adverbial-causal'] })).toThrow(/Assign/);
+  project = attachAnalysisConstituent(project, { propositionId: 'p', constituentId: 'participle', role: 'modifier', realization: 'explicit' });
+  for (const candidateFunctionIds of [[], ['unknown'], ['substantival', 'substantival']]) {
+    expect(() => addParticipialFunctionAnalysis(project, { ...input, candidateFunctionIds })).toThrow(/supported/);
+  }
 });
 
 test('controlled discourse relationships retain a stable type and canonical label', () => {

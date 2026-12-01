@@ -2,6 +2,7 @@ import { computeAnalysisCanvas, CANVAS_CELL_WIDTH as CELL, CANVAS_ROW_HEIGHT as 
   CANVAS_WORD_HEIGHT as WORD_HEIGHT } from '../core/canvas-layout.js';
 import { MAX_CANVAS_ROW } from '../core/presentation.js';
 import { collectGrammaticalLandmarks, GRAMMATICAL_LANDMARK_TYPES } from '../core/grammatical-landmarks.js';
+import { PARTICIPIAL_FUNCTIONS } from '../core/project.js';
 import { createUiElement as el } from './dom.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -28,7 +29,8 @@ function positionElement(element, left, top, width) {
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
   onMoveWord, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup, onRemovePropositionAnchor,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
-  onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed }) {
+  onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed,
+  onEditParticipialAnalysis, onRemoveParticipialAnalysis }) {
   let model;
   let state;
   let zoom = 1;
@@ -143,6 +145,19 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
             el('span', { text: `${dependency.function}: ${name(dependency.modifierId)}${target}` }), edit, remove,
           ]);
         });
+      const participialAnalyses = (state.project.participialAnalyses ?? []).filter(item => item.propositionId === proposition.id)
+        .map(analysis => {
+          const constituent = state.project.constituents.find(item => item.id === analysis.constituentId);
+          const name = constituent?.label || tokenText(constituent?.tokenIds ?? []) || 'constituent';
+          const labels = analysis.candidateFunctionIds.map(id => PARTICIPIAL_FUNCTIONS.find(item => item.id === id)?.label ?? id);
+          const edit = el('button', { type: 'button', className: 'quiet', text: 'Edit', 'aria-label': `Edit participial analysis ${name}` });
+          edit.addEventListener('click', () => onEditParticipialAnalysis(analysis.id));
+          const remove = el('button', { type: 'button', className: 'quiet', text: '×', 'aria-label': `Remove participial analysis ${name}` });
+          remove.addEventListener('click', () => onRemoveParticipialAnalysis(analysis.id));
+          return el('span', { className: `semantic-badge participial ${analysis.status}`, title: analysis.note || 'Participial function analysis' }, [
+            el('span', { text: `participle · ${name}: ${labels.join(' / ')} · ${analysis.status}` }), edit, remove,
+          ]);
+        });
       const anchors = (proposition.anchors ?? []).map(anchor => {
         const word = model.unit.tokens.find(token => token.id === anchor.tokenId)?.text ?? 'source cue';
         const removeAnchor = el('button', { type: 'button', className: 'quiet', text: '×',
@@ -160,7 +175,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
           return el('span', { className: 'semantic-badge note', title: note.text },
             [el('span', { text: `Note · ${note.category ?? 'general'}: ${note.text}` }), editNote, removeNote]);
         });
-      heading.append(el('label', {}, [checkbox, el('span', { text: `P${number}` })]), ...roles, ...dependencies, ...anchors, ...notes, remove);
+      heading.append(el('label', {}, [checkbox, el('span', { text: `P${number}` })]), ...roles, ...dependencies,
+        ...participialAnalyses, ...anchors, ...notes, remove);
     } else heading.append(el('span', { className: 'source-heading', text: 'Source' }));
     wrapper.append(heading);
     return [wrapper, ...block.words.flatMap(word => renderWord(word, block))];

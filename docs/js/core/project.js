@@ -11,7 +11,7 @@ import { adaptParsedAnalysisDataset, restoreParsedAnalysisProposals } from './pa
 /** @typedef {{id:string,targetType:'token'|'proposition'|'relation'|'constituent',targetId:string,text:string}} AnalysisNote */
 /** @typedef {{id:string, propositionIds:string[], label:string, anchors?:AnalysisAnchor[]}} AnalysisGroup */
 /** @typedef {{id:string, from:string, to:string, label:string, type?:string, anchors?:AnalysisAnchor[]}} AnalysisRelation */
-/** @typedef {{schemaVersion:number, id:string, name:string, passage:object, propositions:AnalysisProposition[], constituents:AnalysisConstituent[], dependencies:AnalysisDependency[], groups:AnalysisGroup[], relations:AnalysisRelation[], notes:AnalysisNote[], proposalReviews?:object[], layout?:{columns:number,words:object}}} AnalysisProject */
+/** @typedef {{schemaVersion:number, id:string, name:string, passage:object, propositions:AnalysisProposition[], constituents:AnalysisConstituent[], dependencies:AnalysisDependency[], participialAnalyses:object[], groups:AnalysisGroup[], relations:AnalysisRelation[], notes:AnalysisNote[], proposalReviews?:object[], layout?:{columns:number,words:object}}} AnalysisProject */
 export function requireAnalysisCondition(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -55,7 +55,7 @@ export function createAnalysisProject({ id, name, passage }) {
   requireAnalysisCondition(typeof name === 'string' && name.trim(), 'Give the project a name.');
   adaptAnalysisPassage(passage);
   return { schemaVersion: 1, id, name: name.trim(), passage: structuredClone(passage),
-    propositions: [], constituents: [], dependencies: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
+    propositions: [], constituents: [], dependencies: [], participialAnalyses: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
 }
 
 /** Restore through the same commands used for editing; reject invalid imports atomically.
@@ -78,6 +78,7 @@ export function restoreAnalysisProject(value) {
       { propositionId: proposition.id, ...anchor });
   }
   for (const dependency of value.dependencies ?? []) project = addAnalysisDependency(project, dependency);
+  for (const analysis of value.participialAnalyses ?? []) project = addParticipialFunctionAnalysis(project, analysis);
   for (const group of value.groups) {
     project = addAnalysisGroup(project, group);
     for (const anchor of group.anchors ?? []) project = addAnalysisGroupAnchor(project, { groupId: group.id, ...anchor });
@@ -245,7 +246,7 @@ export function removeAnalysisTokensFromProposition(project, { propositionId, to
 
 function analysisEntityIds(project) {
   return [...project.propositions, ...(project.constituents ?? []), ...(project.dependencies ?? []), ...project.groups, ...project.relations,
-    ...(project.notes ?? [])].map(item => item.id);
+    ...(project.participialAnalyses ?? []), ...(project.notes ?? [])].map(item => item.id);
 }
 
 /** Add a user-authored note to one canonical analysis entity. */
@@ -311,6 +312,8 @@ export function removeAnalysisConstituent(project, id) {
   requireAnalysisCondition(!used, 'Remove this constituent from every proposition role before deleting it.');
   requireAnalysisCondition(!(project.dependencies ?? []).some(item => item.modifierId === id || item.targetId === id),
     'Remove grammatical dependencies involving this constituent before deleting it.');
+  requireAnalysisCondition(!(project.participialAnalyses ?? []).some(item => item.constituentId === id),
+    'Remove participial function analyses involving this constituent before deleting it.');
   return { ...project, constituents: project.constituents.filter(item => item.id !== id),
     notes: (project.notes ?? []).filter(item => item.targetType !== 'constituent' || item.targetId !== id),
     analysisProposals: (project.analysisProposals ?? []).map(item => item.acceptedEntityId === id
@@ -321,6 +324,65 @@ export const MODIFIER_FUNCTIONS = Object.freeze([
   { id: 'general', label: 'General modifier' }, { id: 'attributive', label: 'Attributive adjective' },
   { id: 'predicative', label: 'Predicative adjective' }, { id: 'substantive', label: 'Substantive adjective' },
 ]);
+
+export const PARTICIPIAL_FUNCTIONS = Object.freeze([
+  { id: 'adjectival-attributive', category: 'Adjectival', label: 'Attributive', description: 'The participle attributes a quality to an expressed nominal.' },
+  { id: 'adjectival-predicative', category: 'Adjectival', label: 'Predicative', description: 'The participle predicates a quality of a nominal.' },
+  { id: 'substantival', category: 'Substantival', label: 'Substantival', description: 'The participle functions as a nominal expression.' },
+  { id: 'adverbial-temporal', category: 'Adverbial', label: 'Temporal', description: 'The participial construction supplies a temporal circumstance.' },
+  { id: 'adverbial-causal', category: 'Adverbial', label: 'Causal', description: 'The participial construction supplies a cause or reason.' },
+  { id: 'adverbial-conditional', category: 'Adverbial', label: 'Conditional', description: 'The participial construction supplies a condition.' },
+  { id: 'adverbial-concessive', category: 'Adverbial', label: 'Concessive', description: 'The participial construction supplies a concession.' },
+  { id: 'adverbial-purpose', category: 'Adverbial', label: 'Purpose', description: 'The participial construction supplies an intended purpose.' },
+  { id: 'adverbial-result', category: 'Adverbial', label: 'Result', description: 'The participial construction supplies a result.' },
+  { id: 'adverbial-means', category: 'Adverbial', label: 'Means', description: 'The participial construction supplies the means by which an action occurs.' },
+  { id: 'adverbial-manner', category: 'Adverbial', label: 'Manner', description: 'The participial construction supplies manner.' },
+  { id: 'adverbial-attendant-circumstance', category: 'Adverbial', label: 'Attendant circumstance', description: 'The participial construction presents an accompanying circumstance.' },
+  { id: 'supplementary', category: 'Verbal', label: 'Supplementary', description: 'The participle supplements another verbal expression.' },
+  { id: 'periphrastic', category: 'Verbal', label: 'Periphrastic', description: 'The participle combines with an auxiliary in a periphrastic verbal construction.' },
+]);
+
+function validateParticipialFunctionAnalysis(project, { id, propositionId, constituentId, candidateFunctionIds, status = 'unresolved', note = '' }, editingId = null) {
+  requireAnalysisCondition(typeof id === 'string' && id.trim() && (id === editingId || !analysisEntityIds(project).includes(id)),
+    'Participial analysis ID must be unique.');
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  requireAnalysisCondition(proposition, 'Choose a known proposition.');
+  requireAnalysisCondition(project.constituents.some(item => item.id === constituentId), 'Choose a known constituent.');
+  requireAnalysisCondition((proposition.constituentRoles ?? []).some(item => item.constituentId === constituentId),
+    'Assign the participial constituent to this proposition first.');
+  requireAnalysisCondition(Array.isArray(candidateFunctionIds) && candidateFunctionIds.length > 0
+    && new Set(candidateFunctionIds).size === candidateFunctionIds.length
+    && candidateFunctionIds.every(candidate => PARTICIPIAL_FUNCTIONS.some(item => item.id === candidate)),
+  'Choose one or more supported participial functions.');
+  requireAnalysisCondition(['unresolved', 'accepted'].includes(status), 'Choose unresolved or accepted status.');
+  requireAnalysisCondition(status !== 'accepted' || candidateFunctionIds.length === 1,
+    'An accepted participial analysis must identify exactly one function; retain multiple candidates as unresolved.');
+  requireAnalysisCondition(typeof note === 'string', 'Participial analysis note must be text.');
+  return { id, propositionId, constituentId, candidateFunctionIds: [...candidateFunctionIds], status,
+    ...(note.trim() ? { note: note.trim() } : {}) };
+}
+
+/** Record one or more competing readings without treating morphology as a unique syntactic answer. */
+export function addParticipialFunctionAnalysis(project, input) {
+  const analysis = validateParticipialFunctionAnalysis(project, input);
+  requireAnalysisCondition(!(project.participialAnalyses ?? []).some(item => item.propositionId === analysis.propositionId
+    && item.constituentId === analysis.constituentId), 'That constituent already has a participial function analysis in this proposition.');
+  return { ...project, participialAnalyses: [...(project.participialAnalyses ?? []), analysis] };
+}
+
+export function updateParticipialFunctionAnalysis(project, input) {
+  requireAnalysisCondition((project.participialAnalyses ?? []).some(item => item.id === input.id), 'Choose a known participial function analysis.');
+  const without = { ...project, participialAnalyses: project.participialAnalyses.filter(item => item.id !== input.id) };
+  const analysis = validateParticipialFunctionAnalysis(without, input, input.id);
+  requireAnalysisCondition(!without.participialAnalyses.some(item => item.propositionId === analysis.propositionId
+    && item.constituentId === analysis.constituentId), 'That constituent already has a participial function analysis in this proposition.');
+  return { ...project, participialAnalyses: project.participialAnalyses.map(item => item.id === input.id ? analysis : item) };
+}
+
+export function removeParticipialFunctionAnalysis(project, id) {
+  requireAnalysisCondition((project.participialAnalyses ?? []).some(item => item.id === id), 'Choose a known participial function analysis.');
+  return { ...project, participialAnalyses: project.participialAnalyses.filter(item => item.id !== id) };
+}
 
 /** Assert what a modifier modifies and how an adjective functions in one proposition. */
 export function addAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction = 'general' }) {
@@ -382,6 +444,9 @@ export function detachAnalysisConstituent(project, { propositionId, constituentI
   requireAnalysisCondition(!(project.dependencies ?? []).some(item => item.propositionId === propositionId
     && (item.modifierId === constituentId || item.targetId === constituentId)),
   'Remove the grammatical dependency involving this constituent before detaching its role.');
+  requireAnalysisCondition(!(project.participialAnalyses ?? []).some(item => item.propositionId === propositionId
+    && item.constituentId === constituentId),
+  'Remove the participial function analysis before detaching this constituent role.');
   return { ...project, propositions: project.propositions.map(item => item.id === propositionId
     ? { ...item, constituentRoles: roles.filter(assertion =>
       assertion.constituentId !== constituentId || assertion.role !== role) } : item) };
@@ -547,6 +612,7 @@ export function removeAnalysisProposition(project, id) {
   const removedRelationIds = new Set(project.relations.filter(item => removedEndpoints.has(item.from) || removedEndpoints.has(item.to)).map(item => item.id));
   return { ...project, propositions: project.propositions.filter(item => item.id !== id),
     dependencies: (project.dependencies ?? []).filter(item => item.propositionId !== id),
+    participialAnalyses: (project.participialAnalyses ?? []).filter(item => item.propositionId !== id),
     groups: project.groups.filter(group => !removedGroupIds.has(group.id)),
     relations: project.relations.filter(item => !removedEndpoints.has(item.from) && !removedEndpoints.has(item.to)),
     notes: (project.notes ?? []).filter(item => !(item.targetType === 'proposition' && item.targetId === id)
