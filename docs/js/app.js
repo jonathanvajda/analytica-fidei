@@ -12,7 +12,8 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
   rejectParsedAnalysisProposal, restoreParsedAnalysisProposal } from './core/project.js';
-import { placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas, setAnalysisGroupCollapsed } from './core/canvas-layout.js';
+import { placeAnalysisCanvasWord, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
+  setAnalysisGroupCollapsed } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
 import { createUiElement as el, downloadProjectBackup, downloadTextFile, downloadSvgPng, safeFileStem } from './ui/dom.js';
@@ -190,6 +191,10 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     updateCanvasActions();
     if (checked) { closeEditors(); showInspector(); }
   },
+  onMoveGroup: (groupId, columnDelta, rowDelta) => runUiOperation(async () => {
+    await persistProject(moveAnalysisCanvasGroup(project, { groupId, columnDelta, rowDelta }, { tokenWidths: canvas.getWidths() }));
+    report('Whole discourse group moved. Member spacing, nesting, and semantic relationships were preserved.');
+  }),
   onRemoveProposition: id => runUiOperation(async () => {
     selectedPropositions.delete(id); focusedRelationId = null;
     await persistProject(removeAnalysisProposition(project, id));

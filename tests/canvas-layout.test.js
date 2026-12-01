@@ -1,7 +1,7 @@
 import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, addAnalysisGroup, addAnalysisRelation,
   restoreAnalysisProject, removeAnalysisGroup } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
-import { computeAnalysisCanvas, placeAnalysisCanvasWord, resetAnalysisCanvas, widenAnalysisCanvas,
+import { computeAnalysisCanvas, placeAnalysisCanvasWord, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
   setAnalysisGroupCollapsed } from '../docs/js/core/canvas-layout.js';
 
 const createProject = language => createAnalysisProject({ id: 'test', name: 'Grid', passage: createPracticePassage(language) });
@@ -87,6 +87,45 @@ test('collapsing and reopening a group preserves semantics and saved word positi
   expect(computeAnalysisCanvas(reopened).blocks.find(block => block.id === 'p1').words.map(word => word.id)).toEqual(ids.slice(0, 3));
   expect(reopened.layout.words).toEqual(project.layout.words);
   expect(restoreAnalysisProject(JSON.parse(JSON.stringify(collapsed)))).toEqual(collapsed);
+});
+
+test('moving a nested group translates every member coherently while preserving semantics and collapse', () => {
+  let project = createProject();
+  const ids = wordIds(project);
+  project = addAnalysisProposition(project, { id: 'p1', tokenIds: ids.slice(0, 2) });
+  project = addAnalysisProposition(project, { id: 'p2', tokenIds: ids.slice(2, 4) });
+  project = addAnalysisProposition(project, { id: 'p3', tokenIds: ids.slice(4, 6) });
+  project = addAnalysisGroup(project, { id: 'inner', propositionIds: ['p1', 'p2'], label: 'Inner' });
+  project = addAnalysisGroup(project, { id: 'outer', propositionIds: ['p1', 'p2', 'p3'], label: 'Outer' });
+  project = placeAnalysisCanvasWord(project, { tokenId: ids[0], column: 5, row: 2 });
+  project = setAnalysisGroupCollapsed(project, 'outer', true);
+  const before = computeAnalysisCanvas({ ...project, layout: { ...project.layout, collapsedGroupIds: [] } });
+  const semantics = structuredClone({ propositions: project.propositions, groups: project.groups, relations: project.relations });
+  const moved = moveAnalysisCanvasGroup(project, { groupId: 'outer', columnDelta: 3, rowDelta: 2 });
+  const after = computeAnalysisCanvas({ ...moved, layout: { ...moved.layout, collapsedGroupIds: [] } });
+  for (const id of ids.slice(0, 6)) {
+    const original = before.blocks.flatMap(block => block.words).find(word => word.id === id);
+    const translated = after.blocks.flatMap(block => block.words).find(word => word.id === id);
+    expect(translated.column - original.column).toBe(3);
+    expect(translated.row - original.row).toBe(2);
+  }
+  expect({ propositions: moved.propositions, groups: moved.groups, relations: moved.relations }).toEqual(semantics);
+  expect(moved.layout.collapsedGroupIds).toEqual(['outer']);
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(moved)))).toEqual(moved);
+});
+
+test('group movement is uniformly constrained to canvas bounds', () => {
+  let project = createProject();
+  const ids = wordIds(project);
+  project = addAnalysisProposition(project, { id: 'p1', tokenIds: ids.slice(0, 2) });
+  project = addAnalysisProposition(project, { id: 'p2', tokenIds: ids.slice(2, 4) });
+  project = addAnalysisGroup(project, { id: 'g', propositionIds: ['p1', 'p2'] });
+  const moved = moveAnalysisCanvasGroup(project, { groupId: 'g', columnDelta: -100, rowDelta: 300 });
+  const words = computeAnalysisCanvas(moved).blocks.flatMap(block => block.words).filter(word => ids.slice(0, 4).includes(word.id));
+  expect(Math.min(...words.map(word => word.column))).toBe(0);
+  expect(Math.max(...words.map(word => word.row))).toBe(255);
+  expect(() => moveAnalysisCanvasGroup(project, { groupId: 'missing', columnDelta: 1, rowDelta: 0 })).toThrow(/known/);
+  expect(() => moveAnalysisCanvasGroup(project, { groupId: 'g', columnDelta: 0, rowDelta: 0 })).toThrow(/nonzero/);
 });
 
 test('collapsed state rejects unknown groups and is removed when its group is deleted', () => {

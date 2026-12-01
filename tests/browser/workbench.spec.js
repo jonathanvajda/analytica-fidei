@@ -294,6 +294,50 @@ test('dragging snaps a word into a grid cell, persists it, and supports undo/red
   await page.screenshot({ path: testInfo.outputPath('arranged-words.png'), fullPage: true });
 });
 
+test('nested discourse groups move coherently by keyboard and pointer', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 2);
+  await createProposition(page, 2, 4);
+  await createProposition(page, 4, 6);
+  await selectPropositions(page, [1, 2]);
+  await applyGroup(page, 'Inner');
+  await selectPropositions(page, [1, 2, 3]);
+  await applyGroup(page, 'Outer');
+
+  const positions = async () => page.locator('.canvas-word').evaluateAll(words => words.slice(0, 6)
+    .map(word => ({ column: Number(word.dataset.column), row: Number(word.dataset.row) })));
+  const before = await positions();
+  const move = page.getByRole('button', { name: 'Move group Outer' });
+  await move.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#feedback')).toContainText('Whole discourse group moved');
+  const afterKeyboard = await positions();
+  afterKeyboard.forEach((point, index) => {
+    expect(point.column - before[index].column).toBe(1);
+    expect(point.row - before[index].row).toBe(0);
+  });
+
+  const box = await move.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 48, box.y + box.height / 2 + 52, { steps: 8 });
+  await expect(page.locator('.group-drag-ghost')).toHaveCount(1);
+  await page.mouse.up();
+  const afterPointer = await positions();
+  afterPointer.forEach((point, index) => {
+    expect(point.column - afterKeyboard[index].column).toBe(2);
+    expect(point.row - afterKeyboard[index].row).toBe(1);
+  });
+  await expect(page.locator('.group-drag-ghost')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Undo last edit' }).click();
+  expect(await positions()).toEqual(afterKeyboard);
+  await page.reload();
+  await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  expect(await positions()).toEqual(afterKeyboard);
+});
+
 test('canvas fills the viewport and can grow into horizontally scrollable space', async ({ page }) => {
   await createPracticeProject(page);
   const viewport = page.locator('#canvas-viewport');

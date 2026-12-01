@@ -154,6 +154,34 @@ export function placeAnalysisCanvasWord(project, { tokenId, column, row }, { tok
     ...Object.fromEntries(placements.map(word => [word.id, { column: word.column, row: word.row }])) } } };
 }
 
+/** Translate every word in a discourse group by one bounded grid delta.
+ * Relative geometry, semantic membership, nesting, and collapsed state are preserved.
+ */
+export function moveAnalysisCanvasGroup(project, { groupId, columnDelta, rowDelta }, { tokenWidths = {} } = {}) {
+  if (!Number.isInteger(columnDelta) || !Number.isInteger(rowDelta) || (!columnDelta && !rowDelta)) {
+    throw new Error('Choose a nonzero whole-cell group movement.');
+  }
+  const group = project.groups.find(item => item.id === groupId);
+  if (!group) throw new Error('Choose a known discourse group.');
+  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
+  // Measure the full structure even when this group or one of its ancestors is collapsed.
+  const expanded = { ...project, layout: { ...presentation, collapsedGroupIds: [] } };
+  const canvas = computeAnalysisCanvas(expanded, { tokenWidths });
+  const memberIds = new Set(group.propositionIds);
+  const words = canvas.blocks.filter(block => memberIds.has(block.id)).flatMap(block => block.words);
+  if (!words.length) throw new Error('The discourse group has no movable words.');
+  const minimumColumn = Math.min(...words.map(word => word.column));
+  const maximumColumn = Math.max(...words.map(word => word.column + word.width));
+  const minimumRow = Math.min(...words.map(word => word.row));
+  const maximumRow = Math.max(...words.map(word => word.row));
+  const dx = Math.max(-minimumColumn, Math.min(canvas.presentation.columns - maximumColumn, columnDelta));
+  const dy = Math.max(-minimumRow, Math.min(MAX_CANVAS_ROW - maximumRow, rowDelta));
+  if (!dx && !dy) return project;
+  const moved = Object.fromEntries(words.map(word => [word.id, { column: word.column + dx, row: word.row + dy }]));
+  return { ...project, layout: { ...presentation, words: { ...presentation.words, ...moved } } };
+}
+
 /** Reset visual placement without deleting any analysis. */
 export function resetAnalysisCanvas(project) {
   return { ...project, layout: { columns: project.layout?.columns ?? 36, words: {},

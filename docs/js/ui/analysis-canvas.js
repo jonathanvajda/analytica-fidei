@@ -27,7 +27,7 @@ function positionElement(element, left, top, width) {
  * @returns {{render:function(object):void,updateSelection:function(Set):void,setZoom:function(number):void,fitToView:function():number,focusWord:function(string):void,getWidths:function():object}}
  */
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
-  onMoveWord, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup, onRemovePropositionAnchor,
+  onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup, onRemovePropositionAnchor,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
   onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed,
   onEditParticipialAnalysis, onRemoveParticipialAnalysis, onEditSyntacticLink, onRemoveSyntacticLink }) {
@@ -35,6 +35,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   let state;
   let zoom = 1;
   let drag = null;
+  let groupDrag = null;
   let suppressClick = false;
   let widths = {};
   let landmarks = new Map();
@@ -212,6 +213,9 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       collapse.addEventListener('click', () => onSetGroupCollapsed(group.id, !group.collapsed));
       const remove = el('button', { text: '×', 'aria-label': `Ungroup ${group.label || 'propositions'}` });
       remove.addEventListener('click', () => onRemoveGroup(group.id));
+      const move = el('button', { type: 'button', className: 'group-move-handle', text: 'Move',
+        'data-group-id': group.id, 'aria-label': `Move group ${group.label || number}`,
+        title: 'Drag to move the whole group · Arrow keys move one cell · Shift moves four cells' });
       const anchors = (group.anchors ?? []).map(anchor => {
         const word = model.unit.tokens.find(token => token.id === anchor.tokenId)?.text ?? 'source cue';
         const removeAnchor = el('button', { type: 'button', className: 'quiet', text: '×',
@@ -223,7 +227,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       });
       return positionElement(el('div', { className: 'group-badge', title: group.label || 'Discourse group' },
         [el('label', {}, [select, el('span', { text: `G${number}: ${group.label || 'Discourse group'}${group.collapsed ? ` · ${group.propositionIds.length} propositions hidden` : ''}` })]),
-          ...anchors, collapse, edit, remove]), model.gutter, group.top - 12);
+          ...anchors, move, collapse, edit, remove]), model.gutter, group.top - 12);
     });
   }
 
@@ -320,8 +324,16 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (button) { event.preventDefault(); onInspectWord(button.dataset.tokenId); }
   });
   root.addEventListener('keydown', event => {
-    const button = event.target.closest('.canvas-word');
     const deltas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const groupHandle = event.target.closest('.group-move-handle');
+    if (groupHandle && deltas[event.key]) {
+      event.preventDefault();
+      const [dx, dy] = deltas[event.key];
+      const step = event.shiftKey ? 4 : 1;
+      onMoveGroup(groupHandle.dataset.groupId, dx * step, dy * step);
+      return;
+    }
+    const button = event.target.closest('.canvas-word');
     if (!button || !deltas[event.key]) return;
     event.preventDefault();
     const { word } = locateWord(button.dataset.tokenId);
@@ -331,6 +343,13 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   });
 
   root.addEventListener('pointerdown', event => {
+    const groupHandle = event.target.closest('.group-move-handle');
+    if (groupHandle && event.button === 0) {
+      groupDrag = { handle: groupHandle, groupId: groupHandle.dataset.groupId, pointerId: event.pointerId,
+        startX: event.clientX, startY: event.clientY, columnDelta: 0, rowDelta: 0, active: false };
+      groupHandle.setPointerCapture(event.pointerId);
+      return;
+    }
     const button = event.target.closest('.canvas-word');
     if (!button || event.button !== 0) return;
     const rect = button.getBoundingClientRect();
@@ -341,6 +360,23 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   });
 
   root.addEventListener('pointermove', event => {
+    if (groupDrag?.pointerId === event.pointerId) {
+      if (!groupDrag.active && Math.hypot(event.clientX - groupDrag.startX, event.clientY - groupDrag.startY) < 5) return;
+      event.preventDefault();
+      if (!groupDrag.active) {
+        groupDrag.active = true;
+        groupDrag.ghost = groupDrag.handle.closest('.group-badge').cloneNode(true);
+        groupDrag.ghost.classList.add('group-drag-ghost');
+        groupDrag.ghost.setAttribute('aria-hidden', 'true');
+        document.body.append(groupDrag.ghost);
+        groupDrag.handle.classList.add('is-dragging');
+      }
+      groupDrag.columnDelta = Math.round((event.clientX - groupDrag.startX) / zoom / CELL);
+      groupDrag.rowDelta = Math.round((event.clientY - groupDrag.startY) / zoom / ROW);
+      Object.assign(groupDrag.ghost.style, { left: `${event.clientX + 12}px`, top: `${event.clientY + 12}px` });
+      groupDrag.ghost.dataset.delta = `${groupDrag.columnDelta},${groupDrag.rowDelta}`;
+      return;
+    }
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
     event.preventDefault();
@@ -394,9 +430,19 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (commit) onMoveWord(previous.word.id, previous.column, previous.row,
       previous.targetBlock ? { kind: previous.targetBlock.kind, id: previous.targetBlock.id } : null);
   }
-  root.addEventListener('pointerup', () => finishDrag(true));
-  root.addEventListener('pointercancel', () => finishDrag(false));
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') finishDrag(false); });
+  function finishGroupDrag(commit) {
+    if (!groupDrag) return;
+    const previous = groupDrag;
+    groupDrag = null;
+    previous.ghost?.remove(); previous.handle.classList.remove('is-dragging');
+    if (previous.handle.hasPointerCapture(previous.pointerId)) previous.handle.releasePointerCapture(previous.pointerId);
+    if (commit && previous.active && (previous.columnDelta || previous.rowDelta)) {
+      onMoveGroup(previous.groupId, previous.columnDelta, previous.rowDelta);
+    }
+  }
+  root.addEventListener('pointerup', () => { finishGroupDrag(true); finishDrag(true); });
+  root.addEventListener('pointercancel', () => { finishGroupDrag(false); finishDrag(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') { finishGroupDrag(false); finishDrag(false); } });
   new ResizeObserver(() => applyZoom()).observe(viewport);
 
   return { render, focusWord, getWidths: () => widths,
