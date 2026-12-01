@@ -125,13 +125,13 @@ The landmark vocabulary is language- and annotation-scheme-specific. A Greek fin
 
 | ID | User requirement | Technical capability | Priority |
 | :---: | :--- | :--- | :---: |
-| UR-15 | Generate an initial sentence-flow diagram | Rule-based syntax proposal engine | P0 |
-| UR-16 | Establish clause structure automatically when supported | Clause and predicate identification | P0 |
+| UR-15 | Generate an initial sentence-flow diagram | Rule-based syntax proposal engine | P1 |
+| UR-16 | Establish clause structure automatically when supported | Clause and predicate identification | P1 |
 | UR-17 | Recognize candidate subjects, objects, and modifiers | Morphology-assisted role assignment | P1 |
 | UR-18 | Identify constituent boundaries | Phrase detection and grouping | P1 |
-| UR-19 | Preserve uncertainty rather than guessing | Candidate interpretations and unresolved state | P0 |
-| UR-20 | Override an automatic interpretation | Editable role and relation assertions | P0 |
-| UR-21 | Distinguish automatic suggestions from user decisions | Provenance and review status tracking | P0 |
+| UR-19 | Preserve uncertainty rather than guessing | Candidate interpretations and unresolved state | P1 |
+| UR-20 | Override an automatic interpretation | Editable role and relation assertions | P1 |
+| UR-21 | Distinguish automatic suggestions from user decisions | Provenance and review status tracking | P1 |
 | UR-52 | Receive only grammatical suggestions applicable to the analysis language | Language- and annotation-scheme-specific rule modules with declared input prerequisites and supported constructions | TBD |
 | UR-83 | Seed an analysis from an identified dataset that already supplies partial or complete grammatical parsing | Versioned syntax-dataset adapters that map supplied clauses, constituents, dependencies, subjects, predicates, and verbal features to reviewable analysis proposals with source-token alignment and provenance | TBD |
 | UR-84 | Receive draft connective and discourse-function proposals from a curated language-specific lexicon | Versioned connective-lexicon rules with declared forms/lemmas, applicability conditions, confidence or determinacy, scope, and provenance | TBD |
@@ -171,7 +171,7 @@ Connective automation is lexicon- and construction-specific. A rule may mark a f
 | UR-30 | Add grammatical notes | Annotation entities | P1 |
 | UR-53 | Distinguish changing the display language from starting an analysis of another edition’s syntax | An explicit analysis-basis field and a deliberate create/copy-analysis workflow for a new edition or language | TBD |
 | UR-81 | Reuse an understood subject, predicate, object, or other constituent in propositions where it is not repeated in the text | Stable constituent identities plus proposition-role assertions that distinguish explicit realization from implicit reuse | TBD |
-| UR-86 | Build phrases and modifier structures by snapping words or existing phrases into grammatically meaningful slots with immediate visual feedback | Nested constituent drag targets, language-aware compatibility rules, semantic snap previews, explicit dependency confirmation, group movement, and layout constraints that render accepted attachments using sentence-flow indentation | TBD |
+| UR-86 | Extend the P0 semantic-snap baseline with language-specific compatibility rules and specialized construction targets | Pluggable language-aware target rules, construction-specific choices, and explanatory validation layered over UR-40 | TBD |
 
 **Acceptance criteria**: The user can create a phrase, assign an adjective to modify its head, change the adjective's interpretation, and see the sentence-flow layout update without losing the original source text.
 
@@ -183,7 +183,7 @@ A reused constituent is one canonical grammatical entity, not a copied source to
 
 **Semantic-snap acceptance criteria**: Drag an adjective beneath and slightly to the right of a nominal constituent. Before release, the candidate head and modifier slot are highlighted and the preview identifies the proposed attachment and available adjective function. Confirming the snap creates or updates the explicit dependency and its corresponding `IndentedUnder` layout constraint; cancelling leaves both semantics and layout unchanged. The same interaction can group several words into a phrase and then attach that phrase as a unit to a compatible predicate, nominal, or clause slot. Invalid targets explain why they are incompatible rather than merely refusing the drop.
 
-Spatial proximity alone is not an assertion. Free placement remains available for readability, while entering a recognized semantic snap zone produces a preview that must be confirmed. Accepted dependencies remain inspectable and editable independently of coordinates. Moving a phrase preserves its internal membership and arrangement; moving a parent with attached children offers a coherent group move without destroying manual offsets. Visual belonging may use indentation, shared background or bracket, alignment, and compact slot markers rather than requiring a line for every dependency.
+Spatial proximity alone is not an assertion. Free placement remains available for readability. Dropping into an explicitly labeled, unambiguous semantic target is confirmation; a proximity-based or ambiguous target produces a preview and compact choice before acceptance. Accepted dependencies remain inspectable and editable independently of coordinates. Moving a phrase preserves its internal membership and arrangement; moving a parent with attached children offers a coherent group move without destroying manual offsets. Visual belonging may use indentation, shared background or bracket, alignment, and compact slot markers rather than requiring a line for every dependency. UR-40 owns this cross-language baseline; UR-86 tracks later language-specific target vocabularies and compatibility rules rather than duplicating it.
 
 ### 4.5 Proposition and discourse analysis
 
@@ -218,7 +218,7 @@ A connective cue may be inside a proposition’s textual span, adjacent to it, o
 | ID | User requirement | Technical capability | Priority |
 | :---: | :--- | :--- | :---: |
 | UR-39 | Zoom, pan, and fit the diagram to view | Viewport controller | P0 |
-| UR-40 | Snap objects to syntactically meaningful positions | Semantic layout engine | P0 |
+| UR-40 | Create and reflect discourse anchors, clause roles, phrases, and modifier hierarchy by dropping words or phrases into labeled semantic snap targets | Semantic layout engine with an anchor lane, clause-role slots, dependency targets, and reversible layout constraints | P0 |
 | UR-41 | Collapse lengthy subordinate structures | Hierarchical constituent rendering | P0 |
 | UR-42 | Select and move grouped structures | Nested layout manipulation | P0 |
 | UR-43 | Show and hide annotations and glosses | Configurable rendering layers | P1 |
@@ -391,6 +391,12 @@ equivalent. ODA reuses established terms where meanings match and supplies the r
 terms. Its JSON-LD context and SHACL application profile are separate versioned artifacts.
 See [`ODA-RDF-model.md`](ODA-RDF-model.md).
 
+Interface terminology is not automatically domain-model terminology. User-facing phrases
+such as “anchor lane,” “slot,” “snaps under,” or “governs” explain an interaction; the
+implementation first maps that interaction to ISO SynAF terms and relations and reuses them
+where their meanings match. ODA or code-specific terms are introduced only for a documented
+gap or specialization, never as synonymous replacements for SynAF.
+
 ODA is an OWL 2 realist ontology. Released terms must follow the normative modeling rules
 in [`ODA-ontology-engineering-policy.md`](ODA-ontology-engineering-policy.md), including
 explicit class/individual/property categories, BFO upper-category placement, x/y relation
@@ -555,6 +561,26 @@ Snap targets operate at more than one level:
 The default sentence-flow convention renders an accepted modifier beneath and modestly to the right of its head. The exact horizontal offset is a theme/layout token rather than semantic data. A shared indentation/alignment pattern, subtle containment treatment, and optional compact role/function marker provide visual feedback that units belong together. Explicit connector lines remain available for focus or accessibility but are not required in the normal compact view.
 
 During a drag, compatible slots display their expected role and candidate target; incompatible slots remain visibly distinct and expose a reason on focus or attempted drop. Keyboard operation offers the same target list and confirmation without requiring coordinate manipulation.
+
+#### 7.1.1 Proposition anchor lane
+
+Every proposition has a small, dedicated discourse-anchor lane at its top-left, separate from the clause-role row. The lane may remain empty, so the absence of a discourse marker does not force a subject or predicate into an anchor position. Dropping a conjunction, particle, or other cue into this labeled lane is itself an intentional semantic action: it immediately creates a non-exclusive proposition-anchor assertion for that source token. It must not require the earlier checkbox-plus-Inspector workflow and must not duplicate or remove the token from proposition coverage.
+
+The anchor's more specific cue function may remain unresolved. After the drop, the Inspector exposes applicable functions such as coordination, contrast, condition, cause, or content and permits revision or removal. Thus placement establishes *that the expression anchors the proposition* without guessing *how it functions*. Greek constructions such as `μέν ... δέ`, `εἰ`, and `ὅτι` may use one or more anchors while their paired scope or discourse interpretation remains a separate assertion.
+
+#### 7.1.2 Clause-role slots
+
+Below the anchor lane, the default proposition frame exposes distinct Subject, Predicate, and optional Object slots. “Predicate” is not restricted to a finite verb: a finite verb is the common occupant, but a non-finite or verbless construction may be analyzed according to the language and passage. Dropping an eligible word or constituent into a labeled slot creates or updates its explicit proposition-role assertion and corresponding layout constraint. A role is never inferred merely because a freely positioned word happens to be leftmost. When the proposed role is ambiguous or incompatible, the drop remains a preview and offers the applicable choices rather than silently accepting one.
+
+#### 7.1.3 Phrase construction and government
+
+Semantic snap targets support nested government without duplicating tokens. A determiner may snap to a nominal head to create a determiner dependency, as in Greek `τὸν θεόν`. A preposition may govern that nominal constituent as its complement, producing the nested phrase `πρὸς [τὸν θεόν]`. The accepted structure records ordered constituent membership, governor/dependent identities, the dependency function, and a reversible layout constraint. Existing accepted or imported syntax uses the same constraints so the canvas reflects it rather than maintaining a second visual-only hierarchy.
+
+Dropping a phrase beneath and modestly to the right of a compatible head proposes that the phrase depends on that head—for example, a prepositional phrase modifying a predicate. The preview identifies both the candidate governor and dependency function. Release accepts a uniquely labeled target; ambiguity opens a compact choice. Free placement outside a recognized target remains non-semantic.
+
+#### 7.1.4 Sparse hierarchy feedback
+
+The normal sentence-flow view avoids drawing every dependency. Determiner-to-noun and preposition-to-complement structure uses snapping, alignment, and coherent movement without a persistent line, bubble, or additional color layer. Major clause roles and phrase-level attachments may use compact labels, indentation, restrained containment, or one non-overlapping accent. Focusing or inspecting a unit may temporarily reveal explicit governor/dependent lines and labels for accessibility and verification. The same relation must not receive several simultaneous visual encodings unless an accessibility setting requests them.
 
 ### 7.2 Layout primitives
 
@@ -969,7 +995,7 @@ A few decisions should be made before defining implementation stories in greater
 | Can a constituent span noncontiguous tokens? | Yes, with explicit ordered token references |
 | Can propositions span multiple clauses? | Yes |
 | Are layout coordinates semantic? | No; layout constraints can express semantic structure, but free coordinates do not |
-| Does drag-and-drop automatically change syntax? | Only through a recognized, confirmed semantic snap |
+| Does drag-and-drop automatically change syntax? | Yes when the user drops into an explicitly labeled semantic target: the anchor lane and unambiguous clause/dependency slots treat release as confirmation. Ambiguous proximity-based targets require a compact choice; free placement never changes syntax. |
 | Are all grammatical rules deterministic? | Rules are deterministic; their outputs may be ambiguous |
 | Does a user need morphology data? | No, but automated analysis becomes limited without it |
 | Is Mermaid the canonical visual format? | No, it is a derived projection |

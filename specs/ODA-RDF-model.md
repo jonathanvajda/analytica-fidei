@@ -23,6 +23,13 @@ linguistic resources. Reuse is term-by-term, not blanket import. The JSON-LD con
 developer convenience over stable ODA IRIs, not the ontology. SHACL shapes define the
 closed-world application profile and import validation separately from OWL axioms.
 
+SynAF terminology has precedence for syntactic nodes, edges, dependency/constituency
+structures, grammatical functions, and related standard concepts when its meaning matches
+the requirement. Product-language phrases may appear as `skos:altLabel` values or UI help,
+but must not become parallel persisted properties or JavaScript domain names that override
+the standard model. Any ODA bridge or specialization documents its SynAF mapping and the
+semantic difference that prevents direct reuse.
+
 ODA is an OWL 2 realist ontology governed by the class/individual/relation and
 continuant/occurrent rules in
 [`ODA-ontology-engineering-policy.md`](ODA-ontology-engineering-policy.md).

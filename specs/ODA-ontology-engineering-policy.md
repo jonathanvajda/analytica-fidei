@@ -30,6 +30,26 @@ distinct.
 - Controlled vocabulary individuals are not also used as OWL classes. OWL 2 punning is not
   used merely for implementation convenience.
 
+## External terminology precedence
+
+Before creating an ODA class, property, controlled-vocabulary individual, JavaScript domain
+constant, or persisted field, review ISO SynAF and the other approved imported vocabularies
+for an existing concept with the intended meaning. When a SynAF term or relation matches,
+the canonical RDF and code model reuse its identifier and meaning; ODA must not mint a
+synonymous replacement merely because the interface uses a more familiar phrase.
+
+User and stakeholder wording remains valuable as UX guidance. Phrases such as “anchor
+lane,” “subject slot,” “top-level word,” “snaps under,” and “governs” may be interface
+labels, help text, alternative labels, or examples. They do not by themselves authorize new
+ontology entities or internal aliases. Each such phrase must be mapped to the applicable
+SynAF/ODA entity, relation, grammatical-function descriptor, and layout constraint.
+
+If SynAF does not supply a stable OWL IRI for a required standard concept, record the
+normative SynAF concept/reference and its mapping in the application profile before adding
+an ODA bridge term. A local extension is permitted only when the intended meaning is absent
+or materially narrower; its definition must state the distinction and relationship to the
+closest standard term.
+
 ## Definition and axiom rules
 
 - Textual definitions use genus–differentia form where possible.
@@ -149,11 +169,13 @@ it is not the same entity as the text content or its bearer.
 
 Before an ODA term enters a released context or application data:
 
-1. State whether it is a class, individual, object property, data property, or annotation
+1. Record the SynAF and approved-vocabulary search; reuse or map a matching standard term,
+   or justify why an ODA extension is required.
+2. State whether it is a class, individual, object property, data property, or annotation
    property.
-2. For classes, state the BFO upper category and imported superclass.
-3. For object properties, supply direction, inverse where applicable, and x/y definition.
-4. Supply textual definition, example, counterexample, and source/editor note.
-5. Test expected and unwanted OWL inferences with representative individuals.
-6. Add SHACL separately for application validation.
-7. Confirm that UI shorthand does not change the canonical ontology meaning.
+3. For classes, state the BFO upper category and imported superclass.
+4. For object properties, supply direction, inverse where applicable, and x/y definition.
+5. Supply textual definition, example, counterexample, and source/editor note.
+6. Test expected and unwanted OWL inferences with representative individuals.
+7. Add SHACL separately for application validation.
+8. Confirm that UI shorthand does not change the canonical ontology meaning.

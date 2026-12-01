@@ -31,13 +31,13 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
-| UR-15 | P0 | Partial | Generate a reviewable initial sentence flow without silently accepting uncertainty. |
-| UR-16 | P0 | Partial | Propose clauses/predicates and support accept, edit, reject, restore, and undo. |
+| UR-15 | P1 | Partial | Generate a reviewable initial sentence flow without silently accepting uncertainty. |
+| UR-16 | P1 | Partial | Propose clauses/predicates and support accept, edit, reject, restore, and undo. |
 | UR-17 | P1 | Partial | Propose roles only from applicable language data/rules, with uncertainty and provenance. |
 | UR-18 | P1 | Partial | Propose and fully review supplied constituent boundaries, including discontinuity. |
-| UR-19 | P0 | Complete | Keep uncertain assertions proposed or unresolved rather than accepted. |
-| UR-20 | P0 | Partial | Reversibly override every supported automatic interpretation type. |
-| UR-21 | P0 | Complete | Persist review status, provider/version, anchors, confidence, and source record. |
+| UR-19 | P1 | Complete | Keep uncertain assertions proposed or unresolved rather than accepted. |
+| UR-20 | P1 | Partial | Reversibly override every supported automatic interpretation type. |
+| UR-21 | P1 | Complete | Persist review status, provider/version, anchors, confidence, and source record. |
 | UR-52 | TBD | Partial | Run rules only for declared languages, schemes, prerequisites, and constructions. |
 | UR-83 | TBD | Partial | Import all parsed assertion types as drafts and review each; clause/constituent acceptance exists. |
 | UR-84 | TBD | Partial | Produce versioned connective proposals with applicability, scope, confidence, and provenance. |
@@ -57,7 +57,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-30 | P1 | Complete | Categorize, edit, persist, and delete notes across supported target types. |
 | UR-53 | TBD | Not started | Separate supporting-display changes from explicitly starting another edition's analysis. |
 | UR-81 | TBD | Complete | Define a constituent once and reuse it as an explicit or implicit proposition role. |
-| UR-86 | TBD | Partial | Preview/confirm nested phrase attachments and move accepted structures coherently. |
+| UR-86 | TBD | Partial | Extend UR-40 with language-specific construction targets, compatibility rules, and explanatory validation; do not duplicate the P0 cross-language snap baseline. |
 
 ## Propositions and discourse
 
@@ -82,9 +82,9 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
 | UR-39 | P0 | Complete | Zoom, fit, scroll, and widen while retaining saved positions. |
-| UR-40 | P0 | Partial | Snap every supported object to semantic targets with preview; word-grid snapping works. |
+| UR-40 | P0 | Partial | Provide a reserved proposition anchor lane whose drop creates an anchor with function left reviewable; labeled Subject/Predicate/Object slots; determiner, preposition/complement, phrase, and modifier dependency targets; keyboard-equivalent previews; sparse hierarchy feedback; persistence and undo/redo. Word-grid snapping alone is complete. |
 | UR-41 | P0 | Complete | Collapse/reopen nested discourse groups while preserving propositions, tokens, relations, annotations, saved positions, persistence, and valid compacted layout. |
-| UR-42 | P0 | Partial | Move whole nested structures coherently by keyboard and pointer. |
+| UR-42 | P0 | Complete | Move every word in a nested discourse group as one bounded grid translation by pointer or keyboard; preserve relative geometry, nesting, semantics, collapsed state, persistence, and undo/redo. |
 | UR-43 | P1 | Partial | Independently toggle all annotation/gloss layers; current gloss/landmark slices work. |
 | UR-44 | P0 | Not started | Download valid JSON-LD and Turtle that round-trip canonical semantics. |
 | UR-45 | P1 | Complete | Preview/download Mermaid with ordered propositions, groups, and all semantic edges. |
