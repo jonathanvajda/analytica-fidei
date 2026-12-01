@@ -7,6 +7,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   attachAnalysisConstituent, detachAnalysisConstituent,
   MODIFIER_FUNCTIONS, addAnalysisDependency, updateAnalysisDependency, removeAnalysisDependency,
   PARTICIPIAL_FUNCTIONS, addParticipialFunctionAnalysis, updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis,
+  SYNTACTIC_LINK_TYPES, addSyntacticConstructionLink, updateSyntacticConstructionLink, removeSyntacticConstructionLink,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
@@ -75,6 +76,7 @@ let noteDraftTarget = null;
 let editingGroupId = null;
 let editingDependencyId = null;
 let editingParticipialAnalysisId = null;
+let editingSyntacticLinkId = null;
 let operationQueue = Promise.resolve();
 let undoStack = [];
 let redoStack = [];
@@ -105,7 +107,7 @@ function closeSettings() {
 }
 
 function closeEditors() {
-  for (const selector of ['#group-form', '#relation-form', '#anchor-form', '#role-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
+  for (const selector of ['#group-form', '#relation-form', '#syntax-link-form', '#anchor-form', '#role-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
   $('#context-drawer').hidden = true;
   $('#toggle-inspector').setAttribute('aria-expanded', 'false');
   $('#inspector-empty').hidden = false;
@@ -226,6 +228,10 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
   onEditParticipialAnalysis: openParticipialAnalysisEditor,
   onRemoveParticipialAnalysis: id => runUiOperation(async () => {
     await persistProject(removeParticipialFunctionAnalysis(project, id)); report('Participial function analysis removed. Constituent and source words were retained.');
+  }),
+  onEditSyntacticLink: openSyntacticLinkEditor,
+  onRemoveSyntacticLink: id => runUiOperation(async () => {
+    await persistProject(removeSyntacticConstructionLink(project, id)); report('Grammatical construction link removed. Discourse relationships and connective cues were retained.');
   }),
   onEditNote: openNoteEditor,
   onRemoveNote: id => runUiOperation(async () => {
@@ -402,6 +408,7 @@ function updateCanvasActions() {
   const selectedOwners = new Set([...selectedTokens].map(id => project.propositions.find(item => item.tokenIds.includes(id))?.id));
   $('#return-source').disabled = !selectedTokens.size || selectedOwners.size !== 1 || selectedOwners.has(undefined);
   $('#open-group').disabled = selectedPropositions.size < 2;
+  $('#open-syntax-link').disabled = selectedPropositions.size !== 2 || selectedGroups.size > 0;
   $('#open-relation').disabled = selectedPropositions.size + selectedGroups.size !== 2;
   $('#open-anchor').disabled = selectedTokens.size !== 1
     || (selectedPropositions.size !== 1 && selectedGroups.size !== 1 && !focusedRelationId);
@@ -550,6 +557,45 @@ $('#group-form').addEventListener('submit', event => {
     editingGroupId = null;
     selectedPropositions.clear(); $('#group-label').value = ''; closeEditors();
     await persistProject(next); report(revised ? 'Discourse group label updated.' : 'Group created. Its bracket is shown beside the words.');
+  });
+});
+
+function updateSyntacticLinkGuidance() {
+  const type = SYNTACTIC_LINK_TYPES.find(item => item.id === $('#syntax-link-type').value);
+  $('#syntax-link-description').textContent = type
+    ? `${type.description} From = ${type.sourceRole}; To = ${type.targetRole}.`
+    : 'Choose coordination or subordination.';
+}
+
+function openSyntacticLinkEditor(id = null) {
+  editingSyntacticLinkId = id;
+  const link = id ? project.syntacticLinks.find(item => item.id === id) : null;
+  const selected = link ? [link.from, link.to] : project.propositions.filter(item => selectedPropositions.has(item.id)).map(item => item.id);
+  const options = project.propositions.map((item, index) => el('option', { value: item.id, text: `P${index + 1} · textual span` }));
+  for (const [selector, value] of [['#syntax-link-from', selected[0]], ['#syntax-link-to', selected[1]]]) {
+    $(selector).replaceChildren(...options.map(option => option.cloneNode(true)));
+    $(selector).value = value;
+  }
+  $('#syntax-link-type').replaceChildren(...SYNTACTIC_LINK_TYPES.map(item => el('option', { value: item.id, text: item.label })));
+  $('#syntax-link-type').value = link?.type ?? 'coordination';
+  $('#syntax-link-form-title').textContent = link ? 'Edit grammatical construction link' : 'Link grammatical construction';
+  $('#save-syntax-link').textContent = link ? 'Save grammatical link' : 'Add grammatical link';
+  updateSyntacticLinkGuidance();
+  openCanvasEditor('#syntax-link-form');
+}
+
+$('#syntax-link-type').addEventListener('change', updateSyntacticLinkGuidance);
+$('#open-syntax-link').addEventListener('click', () => openSyntacticLinkEditor());
+$('#syntax-link-form').addEventListener('submit', event => {
+  event.preventDefault();
+  runUiOperation(async () => {
+    const input = { id: editingSyntacticLinkId ?? crypto.randomUUID(), from: $('#syntax-link-from').value,
+      to: $('#syntax-link-to').value, type: $('#syntax-link-type').value };
+    const revised = Boolean(editingSyntacticLinkId);
+    const next = revised ? updateSyntacticConstructionLink(project, input) : addSyntacticConstructionLink(project, input);
+    editingSyntacticLinkId = null; selectedPropositions.clear(); closeEditors();
+    await persistProject(next); report(revised ? 'Grammatical construction link updated.'
+      : 'Grammatical construction link added independently of discourse relationships and connective cues.');
   });
 });
 

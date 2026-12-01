@@ -36,6 +36,43 @@ async function dragWord(page, token, dx, dy) {
   await expect(page.locator('#feedback')).toContainText('Word placed');
 }
 
+test('grammatical coordination and subordination coexist with discourse relationships', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+
+  await selectPropositions(page, [1, 2]);
+  await expect(page.getByRole('button', { name: 'Link grammar' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Link grammar' }).click();
+  await page.locator('#syntax-link-type').selectOption('subordination');
+  await expect(page.locator('#syntax-link-description')).toContainText('subordinate span');
+  await expect(page.locator('#syntax-link-form')).toContainText('neither creates a discourse relationship');
+  await page.getByRole('button', { name: 'Add grammatical link' }).click();
+  await expect(page.locator('.semantic-badge.syntactic-link')).toContainText('Subordination');
+
+  await selectPropositions(page, [1, 2]);
+  await page.getByRole('button', { name: 'Connect selected', exact: true }).click();
+  await page.locator('#relation-type').selectOption('reason');
+  await page.getByRole('button', { name: 'Add relation', exact: true }).click();
+  await expect(page.locator('.relation-chip')).toContainText('Reason');
+  await expect(page.locator('.semantic-badge.syntactic-link')).toContainText('Subordination');
+
+  await page.getByRole('button', { name: 'Edit Subordination grammatical link to proposition 2' }).click();
+  await page.locator('#syntax-link-type').selectOption('coordination');
+  await page.getByRole('button', { name: 'Save grammatical link' }).click();
+  await expect(page.locator('.semantic-badge.syntactic-link')).toContainText('Coordination');
+  await expect(page.locator('.relation-chip')).toContainText('Reason');
+
+  await page.reload();
+  await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.semantic-badge.syntactic-link')).toContainText('Coordination');
+  await expect(page.locator('.relation-chip')).toContainText('Reason');
+  await page.getByRole('button', { name: 'Remove Coordination grammatical link to proposition 2' }).click();
+  await expect(page.locator('.semantic-badge.syntactic-link')).toHaveCount(0);
+  await expect(page.locator('.relation-chip')).toContainText('Reason');
+});
+
 test('one large canvas contains propositions, brackets, and directed relationships', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

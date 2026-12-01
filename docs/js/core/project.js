@@ -11,7 +11,7 @@ import { adaptParsedAnalysisDataset, restoreParsedAnalysisProposals } from './pa
 /** @typedef {{id:string,targetType:'token'|'proposition'|'relation'|'constituent',targetId:string,text:string}} AnalysisNote */
 /** @typedef {{id:string, propositionIds:string[], label:string, anchors?:AnalysisAnchor[]}} AnalysisGroup */
 /** @typedef {{id:string, from:string, to:string, label:string, type?:string, anchors?:AnalysisAnchor[]}} AnalysisRelation */
-/** @typedef {{schemaVersion:number, id:string, name:string, passage:object, propositions:AnalysisProposition[], constituents:AnalysisConstituent[], dependencies:AnalysisDependency[], participialAnalyses:object[], groups:AnalysisGroup[], relations:AnalysisRelation[], notes:AnalysisNote[], proposalReviews?:object[], layout?:{columns:number,words:object}}} AnalysisProject */
+/** @typedef {{schemaVersion:number, id:string, name:string, passage:object, propositions:AnalysisProposition[], constituents:AnalysisConstituent[], dependencies:AnalysisDependency[], syntacticLinks:object[], participialAnalyses:object[], groups:AnalysisGroup[], relations:AnalysisRelation[], notes:AnalysisNote[], proposalReviews?:object[], layout?:{columns:number,words:object}}} AnalysisProject */
 export function requireAnalysisCondition(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -55,7 +55,7 @@ export function createAnalysisProject({ id, name, passage }) {
   requireAnalysisCondition(typeof name === 'string' && name.trim(), 'Give the project a name.');
   adaptAnalysisPassage(passage);
   return { schemaVersion: 1, id, name: name.trim(), passage: structuredClone(passage),
-    propositions: [], constituents: [], dependencies: [], participialAnalyses: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
+    propositions: [], constituents: [], dependencies: [], syntacticLinks: [], participialAnalyses: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
 }
 
 /** Restore through the same commands used for editing; reject invalid imports atomically.
@@ -78,6 +78,7 @@ export function restoreAnalysisProject(value) {
       { propositionId: proposition.id, ...anchor });
   }
   for (const dependency of value.dependencies ?? []) project = addAnalysisDependency(project, dependency);
+  for (const link of value.syntacticLinks ?? []) project = addSyntacticConstructionLink(project, link);
   for (const analysis of value.participialAnalyses ?? []) project = addParticipialFunctionAnalysis(project, analysis);
   for (const group of value.groups) {
     project = addAnalysisGroup(project, group);
@@ -246,7 +247,7 @@ export function removeAnalysisTokensFromProposition(project, { propositionId, to
 
 function analysisEntityIds(project) {
   return [...project.propositions, ...(project.constituents ?? []), ...(project.dependencies ?? []), ...project.groups, ...project.relations,
-    ...(project.participialAnalyses ?? []), ...(project.notes ?? [])].map(item => item.id);
+    ...(project.syntacticLinks ?? []), ...(project.participialAnalyses ?? []), ...(project.notes ?? [])].map(item => item.id);
 }
 
 /** Add a user-authored note to one canonical analysis entity. */
@@ -410,6 +411,44 @@ export function updateAnalysisDependency(project, { id, propositionId, modifierI
 export function removeAnalysisDependency(project, id) {
   requireAnalysisCondition((project.dependencies ?? []).some(item => item.id === id), 'Choose a known grammatical dependency.');
   return { ...project, dependencies: project.dependencies.filter(item => item.id !== id) };
+}
+
+export const SYNTACTIC_LINK_TYPES = Object.freeze([
+  { id: 'coordination', label: 'Coordination', sourceRole: 'first coordinate', targetRole: 'second coordinate',
+    description: 'The two textual spans are coordinated grammatical members; endpoint order records source order, not semantic direction.' },
+  { id: 'subordination', label: 'Subordination', sourceRole: 'subordinate span', targetRole: 'governing span',
+    description: 'The source textual span is grammatically subordinate to the target textual span.' },
+]);
+
+function validateSyntacticConstructionLink(project, { id, from, to, type }, editingId = null) {
+  requireAnalysisCondition(typeof id === 'string' && id.trim() && (id === editingId || !analysisEntityIds(project).includes(id)),
+    'Syntactic link ID must be unique.');
+  const known = new Set(project.propositions.map(item => item.id));
+  requireAnalysisCondition(known.has(from) && known.has(to) && from !== to, 'Choose two different proposition spans.');
+  requireAnalysisCondition(SYNTACTIC_LINK_TYPES.some(item => item.id === type), 'Choose coordination or subordination.');
+  return { id, from, to, type };
+}
+
+/** Relate textual spans grammatically without creating or changing a discourse relation. */
+export function addSyntacticConstructionLink(project, input) {
+  const link = validateSyntacticConstructionLink(project, input);
+  requireAnalysisCondition(!(project.syntacticLinks ?? []).some(item => item.from === link.from && item.to === link.to && item.type === link.type),
+    'That grammatical construction link already exists.');
+  return { ...project, syntacticLinks: [...(project.syntacticLinks ?? []), link] };
+}
+
+export function updateSyntacticConstructionLink(project, input) {
+  requireAnalysisCondition((project.syntacticLinks ?? []).some(item => item.id === input.id), 'Choose a known grammatical construction link.');
+  const without = { ...project, syntacticLinks: project.syntacticLinks.filter(item => item.id !== input.id) };
+  const link = validateSyntacticConstructionLink(without, input, input.id);
+  requireAnalysisCondition(!without.syntacticLinks.some(item => item.from === link.from && item.to === link.to && item.type === link.type),
+    'That grammatical construction link already exists.');
+  return { ...project, syntacticLinks: project.syntacticLinks.map(item => item.id === input.id ? link : item) };
+}
+
+export function removeSyntacticConstructionLink(project, id) {
+  requireAnalysisCondition((project.syntacticLinks ?? []).some(item => item.id === id), 'Choose a known grammatical construction link.');
+  return { ...project, syntacticLinks: project.syntacticLinks.filter(item => item.id !== id) };
 }
 
 /** Reference one reusable constituent from a proposition role.
@@ -612,6 +651,7 @@ export function removeAnalysisProposition(project, id) {
   const removedRelationIds = new Set(project.relations.filter(item => removedEndpoints.has(item.from) || removedEndpoints.has(item.to)).map(item => item.id));
   return { ...project, propositions: project.propositions.filter(item => item.id !== id),
     dependencies: (project.dependencies ?? []).filter(item => item.propositionId !== id),
+    syntacticLinks: (project.syntacticLinks ?? []).filter(item => item.from !== id && item.to !== id),
     participialAnalyses: (project.participialAnalyses ?? []).filter(item => item.propositionId !== id),
     groups: project.groups.filter(group => !removedGroupIds.has(group.id)),
     relations: project.relations.filter(item => !removedEndpoints.has(item.from) && !removedEndpoints.has(item.to)),

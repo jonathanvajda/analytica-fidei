@@ -9,7 +9,8 @@ import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, ad
   addAnalysisTokenToProposition, removeAnalysisPropositionAnchor, detachAnalysisConstituent,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, addParticipialFunctionAnalysis,
-  updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis } from '../docs/js/core/project.js';
+  updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis, addSyntacticConstructionLink,
+  updateSyntacticConstructionLink, removeSyntacticConstructionLink } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
 import { segmentLinguisticWords } from '../docs/js/vendor/linguistic-adapters/index.js';
 
@@ -117,6 +118,29 @@ test('semantic edges do not alter primary placement; dangling edges/groups are r
   expect(removed.groups).toEqual([]);
   expect(removed.relations).toEqual([]);
   expect(removed.propositions).toHaveLength(3);
+});
+
+test('coordination and subordination remain grammatical assertions independent of discourse relations', () => {
+  let project = withPropositions();
+  project = addSyntacticConstructionLink(project, { id: 'syntax', from: 'p1', to: 'p0', type: 'subordination' });
+  project = addAnalysisRelation(project, { id: 'discourse', from: 'p1', to: 'p0', type: 'reason' });
+  expect(project.syntacticLinks).toEqual([{ id: 'syntax', from: 'p1', to: 'p0', type: 'subordination' }]);
+  expect(project.relations[0]).toMatchObject({ id: 'discourse', type: 'reason' });
+  project = updateSyntacticConstructionLink(project, { id: 'syntax', from: 'p0', to: 'p1', type: 'coordination' });
+  expect(project.syntacticLinks[0]).toEqual({ id: 'syntax', from: 'p0', to: 'p1', type: 'coordination' });
+  expect(project.relations[0]).toMatchObject({ id: 'discourse', from: 'p1', to: 'p0', type: 'reason' });
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
+  project = removeSyntacticConstructionLink(project, 'syntax');
+  expect(project.syntacticLinks).toEqual([]);
+  expect(project.relations).toHaveLength(1);
+});
+
+test('syntactic construction links validate endpoints and clean up with removed propositions', () => {
+  let project = withPropositions();
+  expect(() => addSyntacticConstructionLink(project, { id: 'bad', from: 'p0', to: 'missing', type: 'coordination' })).toThrow(/different proposition/);
+  expect(() => addSyntacticConstructionLink(project, { id: 'bad', from: 'p0', to: 'p1', type: 'cause' })).toThrow(/coordination or subordination/);
+  project = addSyntacticConstructionLink(project, { id: 'syntax', from: 'p0', to: 'p1', type: 'coordination' });
+  expect(removeAnalysisProposition(project, 'p0').syntacticLinks).toEqual([]);
 });
 
 test('argument tracing finds the connected semantic component in stable order', () => {

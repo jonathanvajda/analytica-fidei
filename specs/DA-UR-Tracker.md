@@ -2,7 +2,7 @@
 
 Canonical implementation-status register for `DA-Spec_001.md`. Status is limited to
 **Not started**, **Partial**, **Complete**, and **Blocked**. Complete requires the stated
-acceptance criterion and automated coverage where practical. Last reviewed: 2026-11-30.
+acceptance criterion and automated coverage where practical. Last reviewed: 2026-12-01.
 
 ## Project, passage, and source text
 
@@ -66,7 +66,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-31 | P0 | Complete | Create, resize, and remove contiguous nonempty propositions with exact token accounting. |
 | UR-32 | P0 | Complete | Create, edit, reverse, and remove typed directed relationships. |
 | UR-33 | P0 | Complete | Offer stable defined cause, purpose, condition, concession, and extended relation types. |
-| UR-34 | P0 | Partial | Represent coordination/subordination independently in grammatical and discourse structures. |
+| UR-34 | P0 | Complete | Create, edit, persist, and remove coordination or directed subordination assertions between proposition-backed textual spans; retain independent discourse relationships and connective cues over the same endpoints. |
 | UR-35 | P0 | Complete | Connect propositions across verses without altering their anchors/order. |
 | UR-36 | P0 | Complete | Keep grammatical dependencies separate from discourse relations and coordinates. |
 | UR-37 | P1 | Complete | Create, label, rename, nest, and remove validated ordered discourse groups. |

@@ -63,7 +63,7 @@
     <section id="workbench" hidden aria-label="Analysis workspace">
       <div class="canvas-toolbar">
         <div class="toolbar word-actions"><span id="selection-count" class="small">Select words or propositions on the canvas</span><button id="add-proposition" class="primary" disabled>Create proposition</button><button id="return-source" disabled>Return to source</button><button id="clear-selection" class="quiet">Clear</button></div>
-        <div class="toolbar proposition-actions"><button id="open-group" disabled>Group selected</button><button id="open-relation" disabled>Connect selected</button></div>
+        <div class="toolbar proposition-actions"><button id="open-group" disabled>Group selected</button><button id="open-syntax-link" disabled>Link grammar</button><button id="open-relation" disabled>Connect selected</button></div>
         <div class="toolbar view-actions"><button id="undo" disabled aria-label="Undo last edit">Undo</button><button id="redo" disabled aria-label="Redo last edit">Redo</button><button id="reset-layout" class="quiet">Reset positions</button><button id="toggle-glosses" aria-pressed="false" disabled>Glosses unavailable</button><button id="toggle-vowels" aria-pressed="true" disabled>Vowels unavailable</button><button id="toggle-cantillation" aria-pressed="true" disabled>Cantillation unavailable</button><button id="toggle-settings" aria-expanded="false" aria-controls="settings-panel" aria-label="Open settings">⚙ Settings</button><button id="toggle-inspector" aria-expanded="false" aria-controls="context-drawer">Inspector</button></div>
       </div>
       <div class="canvas-caption"><span id="passage-reference"></span><span>Drag words to snap · Arrow keys to nudge · Shift-click to select a range</span><details class="source-preview"><summary>Original text</summary><p id="original-text" dir="auto"></p></details></div>
@@ -88,6 +88,14 @@
           <p id="relation-description" class="small relation-description" aria-live="polite">Choose a relationship to see its definition.</p>
           <details class="relation-legend"><summary>Relationship legend</summary><dl id="relation-legend-list" class="small"></dl></details>
           <button id="save-relation" class="primary" type="submit">Add relation</button>
+        </form>
+        <form id="syntax-link-form" class="canvas-popover" hidden>
+          <div class="popover-heading"><strong id="syntax-link-form-title">Link grammatical construction</strong><button type="button" class="quiet" data-close-popover aria-label="Close grammatical link editor">×</button></div>
+          <div class="relation-endpoints"><label>From<select id="syntax-link-from" required></select></label><span aria-hidden="true">→</span><label>To<select id="syntax-link-to" required></select></label></div>
+          <label for="syntax-link-type">Grammatical relationship</label><select id="syntax-link-type" required></select>
+          <p id="syntax-link-description" class="small relation-description" aria-live="polite"></p>
+          <p class="small subtle">This assertion concerns grammatical construction between textual spans. It neither creates a discourse relationship nor determines the function of a connective cue.</p>
+          <button id="save-syntax-link" class="primary" type="submit">Add grammatical link</button>
         </form>
         <form id="anchor-form" class="canvas-popover" hidden>
           <div class="popover-heading"><strong>Anchor a connective cue</strong><button type="button" class="quiet" data-close-popover aria-label="Close connective editor">×</button></div>
