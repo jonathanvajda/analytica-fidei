@@ -1,8 +1,8 @@
-import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, addAnalysisGroup, addAnalysisRelation,
+import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, addAnalysisGroup, addAnalysisRelation, applyAnalysisSemanticDrop,
   restoreAnalysisProject, removeAnalysisGroup } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
 import { computeAnalysisCanvas, placeAnalysisCanvasWord, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
-  setAnalysisGroupCollapsed } from '../docs/js/core/canvas-layout.js';
+  setAnalysisGroupCollapsed, setAnalysisDependencyPresentation } from '../docs/js/core/canvas-layout.js';
 
 const createProject = language => createAnalysisProject({ id: 'test', name: 'Grid', passage: createPracticePassage(language) });
 const wordIds = project => adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
@@ -40,6 +40,52 @@ test('grid placement is immutable presentation data, not a change to text or sem
   expect(moved.groups).toEqual(project.groups);
   expect(moved.relations).toEqual(project.relations);
   expect(moved.layout.words[ids[0]]).toEqual({ column: 12, row: 2 });
+});
+
+test('accepted anchors, grammatical functions, and dependencies derive sparse sentence-flow positions', () => {
+  let project = createProject();
+  const ids = wordIds(project).slice(0, 6);
+  project = addAnalysisProposition(project, { id: 'p', tokenIds: ids });
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[0], target: { kind: 'anchor' } });
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[1],
+    target: { kind: 'role', role: 'subject' }, constituentId: 'subject' });
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[2],
+    target: { kind: 'role', role: 'predicate' }, constituentId: 'predicate' });
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[3],
+    target: { kind: 'dependency', governorTokenId: ids[2] }, constituentId: 'dependent',
+    governorConstituentId: 'unused', dependencyId: 'dependency', phraseConstituentId: 'predicate-phrase' });
+  const words = computeAnalysisCanvas(project).blocks[0].words;
+  const point = id => words.find(word => word.id === id);
+  expect(point(ids[0])).toMatchObject({ column: 0, row: 0 });
+  expect(point(ids[1])).toMatchObject({ column: 5, row: 0 });
+  expect(point(ids[2])).toMatchObject({ column: 14, row: 0 });
+  expect(point(ids[3])).toMatchObject({ column: 15, row: 1 });
+  expect(project.layout).toBeUndefined();
+  expectNoOverlaps(computeAnalysisCanvas(project));
+});
+
+test('inline phrase composition remains independent from its higher indented attachment', () => {
+  let project = createProject();
+  const ids = wordIds(project).slice(0, 4);
+  project = addAnalysisProposition(project, { id: 'p', tokenIds: ids });
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[1],
+    target: { kind: 'dependency', governorTokenId: ids[0], mode: 'inline' }, constituentId: 'determiner',
+    governorConstituentId: 'preposition', dependencyId: 'internal-1', phraseConstituentId: 'phrase-1' });
+  project = setAnalysisDependencyPresentation(project, 'internal-1', 'inline');
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[2],
+    target: { kind: 'dependency', governorTokenId: ids[1], mode: 'inline' }, constituentId: 'noun',
+    governorConstituentId: 'unused', dependencyId: 'internal-2', phraseConstituentId: 'phrase-2' });
+  project = setAnalysisDependencyPresentation(project, 'internal-2', 'inline');
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p', tokenId: ids[0],
+    target: { kind: 'dependency', governorTokenId: ids[3], mode: 'indented' }, constituentId: 'unused-2',
+    governorConstituentId: 'predicate', dependencyId: 'external', phraseConstituentId: 'unused-phrase' });
+  project = setAnalysisDependencyPresentation(project, 'external', 'indented');
+  expect(project.dependencies.map(item => item.id)).toEqual(['internal-1', 'internal-2', 'external']);
+  const words = computeAnalysisCanvas(project).blocks[0].words;
+  expect(words.find(item => item.id === ids[0]).row).toBe(words.find(item => item.id === ids[1]).row);
+  expect(words.find(item => item.id === ids[1]).row).toBe(words.find(item => item.id === ids[2]).row);
+  expect(project.layout.dependencyModes).toEqual({ 'internal-1': 'inline', 'internal-2': 'inline', external: 'indented' });
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
 });
 
 test('dropping onto occupied cells clears collisions without overlap or duplicate tokens', () => {

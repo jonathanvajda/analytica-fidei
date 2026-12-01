@@ -294,6 +294,65 @@ test('dragging snaps a word into a grid cell, persists it, and supports undo/red
   await page.screenshot({ path: testInfo.outputPath('arranged-words.png'), fullPage: true });
 });
 
+test('semantic snap targets create anchors, clause functions, and syntactic hierarchy', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 6);
+  const word = index => page.locator('.canvas-word').nth(index);
+
+  const cue = word(0);
+  const cueBox = await cue.boundingBox();
+  const anchorBox = await page.locator('.semantic-drop-zone.anchor').boundingBox();
+  await page.mouse.move(cueBox.x + cueBox.width / 2, cueBox.y + cueBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(anchorBox.x + cueBox.width / 2, anchorBox.y + cueBox.height / 2, { steps: 8 });
+  await expect(page.locator('.semantic-snap-preview')).toHaveText('Anchor proposition cue');
+  await page.mouse.up();
+  await expect(page.locator('#anchor-form')).toBeVisible();
+  await expect(page.locator('.semantic-badge.connective')).toContainText('function unresolved');
+  await page.locator('#anchor-function').selectOption('contrast');
+  await page.getByRole('button', { name: 'Save anchor function' }).click();
+  await expect(page.locator('.semantic-badge.connective')).toContainText('contrast');
+
+  await word(1).focus();
+  await page.keyboard.press('s');
+  await expect(page.locator('.semantic-badge.role').filter({ hasText: 'subject' })).toHaveCount(1);
+  await word(2).focus();
+  await page.keyboard.press('p');
+  await expect(page.locator('.semantic-badge.role').filter({ hasText: 'predicate' })).toHaveCount(1);
+  await word(3).focus();
+  await page.keyboard.press('o');
+  await expect(page.locator('.semantic-badge.role').filter({ hasText: 'object' })).toHaveCount(1);
+
+  await word(4).focus();
+  await page.keyboard.press('d');
+  await expect(page.locator('.semantic-badge.dependency')).toContainText('general');
+  await word(4).dblclick();
+  await page.getByRole('button', { name: 'Edit dependency' }).click();
+  await page.locator('#modifier-function').selectOption('adverbial');
+  await page.getByRole('button', { name: 'Save modifier changes' }).click();
+  await expect(page.locator('.semantic-badge.dependency').filter({ hasText: 'adverbial' })).toHaveCount(1);
+
+  const phraseMember = word(5);
+  const phraseMemberBox = await phraseMember.boundingBox();
+  const phraseHeadBox = await word(4).boundingBox();
+  await page.mouse.move(phraseMemberBox.x + phraseMemberBox.width / 2, phraseMemberBox.y + phraseMemberBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(phraseHeadBox.x + phraseMemberBox.width / 2, phraseHeadBox.y + phraseMemberBox.height / 2, { steps: 8 });
+  await expect(page.locator('.semantic-snap-preview')).toContainText('Join phrase with');
+  await page.mouse.up();
+  await expect(page.locator('.phrase-bubble')).toHaveCount(1);
+  await word(4).dblclick();
+  await expect(page.locator('.word-analysis .inspector-analysis-item').filter({ hasText: 'Syntactic dependency' })).toHaveCount(2);
+
+  await page.reload();
+  await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.semantic-badge.connective')).toContainText('contrast');
+  await expect(page.locator('.semantic-badge.role')).toHaveCount(3);
+  await expect(page.locator('.semantic-badge.dependency').filter({ hasText: 'adverbial' })).toHaveCount(1);
+  await expect(page.locator('.phrase-bubble')).toHaveCount(1);
+});
+
 test('nested discourse groups move coherently by keyboard and pointer', async ({ page }) => {
   await createPracticeProject(page);
   await createProposition(page, 0, 2);
@@ -408,7 +467,8 @@ test('a selected word can be authored and removed as a connective proposition an
   await expect(page.locator('#feedback')).toContainText('without asserting a discourse relationship');
   await expect(page.locator('.semantic-badge.connective')).toContainText('contrast');
   await expect(page.locator('#assignment-summary')).toContainText('0 relationships');
-  await page.getByRole('button', { name: /Remove connective anchor/ }).click();
+  await page.locator('.canvas-word').nth(3).dblclick();
+  await page.getByRole('button', { name: 'Remove anchor' }).click();
   await expect(page.locator('.semantic-badge.connective')).toHaveCount(0);
   await expect(page.locator('#feedback')).toContainText('Connective anchor removed');
 });
@@ -453,8 +513,8 @@ test('an explicit verb can be defined once and reused implicitly in another prop
   await page.getByRole('button', { name: 'Remove implicit predicate renamed verb' }).click();
   await expect(page.locator('.semantic-badge.role.implicit')).toHaveCount(0);
   await expect(page.locator('.semantic-badge.role.explicit')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Remove explicit predicate renamed verb' }).click();
-  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await page.locator('.canvas-word').first().dblclick();
+  await page.getByRole('button', { name: 'Remove function' }).click();
   await page.getByRole('button', { name: 'Delete constituent renamed verb' }).click();
   await expect(page.locator('#constituent-library')).toBeHidden();
 });
@@ -529,11 +589,13 @@ test('a modifier can target another constituent and change adjective function', 
   await page.locator('#modifier-target').selectOption({ label: 'work' });
   await page.getByRole('button', { name: 'Save modifier analysis' }).click();
   await expect(page.locator('.semantic-badge.dependency')).toContainText('attributive: good → work');
-  await page.getByRole('button', { name: 'Edit modifier good' }).click();
+  await page.locator('.canvas-word').nth(0).dblclick();
+  await page.getByRole('button', { name: 'Edit dependency' }).click();
   await page.locator('#modifier-function').selectOption('predicative');
   await page.getByRole('button', { name: 'Save modifier changes' }).click();
   await expect(page.locator('.semantic-badge.dependency')).toContainText('predicative: good → work');
-  await page.getByRole('button', { name: 'Remove modifier good' }).click();
+  await page.locator('.canvas-word').nth(0).dblclick();
+  await page.getByRole('button', { name: 'Remove dependency' }).click();
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
 });
 

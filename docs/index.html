@@ -107,7 +107,7 @@
           </select>
           <p id="anchor-suggestion" class="small connective-suggestion" hidden></p>
           <p class="small subtle">This records textual evidence associated with the proposition. It does not create or determine a discourse relationship.</p>
-          <button class="primary" type="submit">Add connective anchor</button>
+          <button id="save-anchor" class="primary" type="submit">Add connective anchor</button>
         </form>
         <form id="role-form" class="canvas-popover" hidden>
           <div class="popover-heading"><strong>Assign a grammatical role</strong><button type="button" class="quiet" data-close-popover aria-label="Close role editor">×</button></div>
@@ -127,7 +127,7 @@
           <label for="modifier-constituent">Modifier</label><select id="modifier-constituent" required></select>
           <label for="modifier-function">Function</label><select id="modifier-function" required></select>
           <label for="modifier-target">Modified constituent</label><select id="modifier-target"></select>
-          <p class="small subtle">Attributive, predicative, and general modifiers require a different target in this proposition. A substantive adjective stands as a nominal and has no target.</p>
+          <p class="small subtle">Choose the dependency function represented by the accepted syntactic units. Determiners, complements, adjectives, adverbials, and general dependents require a different governor; a substantive adjective has no governor.</p>
           <button id="save-modifier" class="primary" type="submit">Save modifier analysis</button>
         </form>
         <form id="participle-form" class="canvas-popover" hidden>

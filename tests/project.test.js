@@ -2,7 +2,7 @@ import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, ad
   addAnalysisRelation, removeAnalysisProposition, restoreAnalysisProject, buildAnalysisOutline,
   addAnalysisConstituent, updateAnalysisConstituent, removeAnalysisConstituent,
   addAnalysisDependency, updateAnalysisDependency, removeAnalysisDependency,
-  attachAnalysisConstituent, addAnalysisPropositionAnchor,
+  attachAnalysisConstituent, addAnalysisPropositionAnchor, updateAnalysisPropositionAnchor, applyAnalysisSemanticDrop,
   addAnalysisRelationAnchor, removeAnalysisRelationAnchor,
   addAnalysisGroupAnchor, removeAnalysisGroupAnchor, removeAnalysisGroup,
   traceAnalysisArgument,
@@ -304,6 +304,33 @@ test('connective anchors overlap source coverage without becoming duplicate prop
     { propositionId: 'p1', tokenId: connective })).toThrow(/already anchors/);
   project = removeAnalysisPropositionAnchor(project, { propositionId: 'p1', tokenId: connective });
   expect(project.propositions[1].anchors).toEqual([]);
+});
+
+test('labeled semantic drops create anchors, grammatical functions, and acyclic dependencies', () => {
+  let project = withPropositions();
+  const [cue, subject, predicate, object] = project.propositions.flatMap(item => item.tokenIds);
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p0', tokenId: cue, target: { kind: 'anchor' } });
+  project = updateAnalysisPropositionAnchor(project, { propositionId: 'p0', tokenId: cue, function: 'contrast' });
+  expect(project.propositions[0].anchors).toEqual([{ tokenId: cue, kind: 'connective', function: 'contrast' }]);
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p0', tokenId: subject, target: { kind: 'role', role: 'subject' },
+    constituentId: 'subject-unit' });
+  expect(project.propositions[0].constituentRoles).toContainEqual({ constituentId: 'subject-unit', role: 'subject', realization: 'explicit' });
+
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p1', tokenId: object,
+    target: { kind: 'dependency', governorTokenId: predicate, mode: 'inline' }, constituentId: 'object-unit',
+    governorConstituentId: 'predicate-unit', dependencyId: 'dependency', phraseConstituentId: 'predicate-phrase' });
+  expect(project.dependencies).toContainEqual({ id: 'dependency', propositionId: 'p1', modifierId: 'object-unit',
+    targetId: 'predicate-unit', function: 'general' });
+  expect(project.propositions[1].constituentRoles).toBeUndefined();
+  expect(project.constituents.find(item => item.id === 'predicate-phrase').tokenIds).toEqual([predicate, object]);
+  project = applyAnalysisSemanticDrop(project, { propositionId: 'p1', tokenId: predicate,
+    target: { kind: 'role', role: 'object' }, constituentId: 'unused-role-unit' });
+  expect(project.propositions[1].constituentRoles).toContainEqual({ constituentId: 'predicate-phrase',
+    role: 'object', realization: 'explicit' });
+  expect(() => applyAnalysisSemanticDrop(project, { propositionId: 'p1', tokenId: predicate,
+    target: { kind: 'dependency', governorTokenId: object }, constituentId: 'unused',
+    governorConstituentId: 'unused-2', dependencyId: 'cycle', phraseConstituentId: 'cycle-phrase' })).toThrow(/governor|cycle/);
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
 });
 
 test('a source cue can anchor a relationship without changing its semantic type or token coverage', () => {

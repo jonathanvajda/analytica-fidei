@@ -1,5 +1,5 @@
 import { computeAnalysisCanvas, CANVAS_CELL_WIDTH as CELL, CANVAS_ROW_HEIGHT as ROW,
-  CANVAS_WORD_HEIGHT as WORD_HEIGHT } from '../core/canvas-layout.js';
+  CANVAS_WORD_HEIGHT as WORD_HEIGHT, SEMANTIC_DROP_SLOTS } from '../core/canvas-layout.js';
 import { MAX_CANVAS_ROW } from '../core/presentation.js';
 import { collectGrammaticalLandmarks, GRAMMATICAL_LANDMARK_TYPES } from '../core/grammatical-landmarks.js';
 import { PARTICIPIAL_FUNCTIONS, SYNTACTIC_LINK_TYPES } from '../core/project.js';
@@ -27,7 +27,8 @@ function positionElement(element, left, top, width) {
  * @returns {{render:function(object):void,updateSelection:function(Set):void,setZoom:function(number):void,fitToView:function():number,focusWord:function(string):void,getWidths:function():object}}
  */
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
-  onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup, onRemovePropositionAnchor,
+  onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup,
+  onEditPropositionAnchor, onRemovePropositionAnchor,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
   onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed,
   onEditParticipialAnalysis, onRemoveParticipialAnalysis, onEditSyntacticLink, onRemoveSyntacticLink }) {
@@ -80,11 +81,16 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       : item.type === 'connective' ? state.landmarkFilters.connective : state.landmarkFilters.other;
     const wordLandmarks = state.showLandmarks ? (landmarks.get(word.id) ?? []).filter(visibleLandmark) : [];
     const landmarkNames = wordLandmarks.map(item => GRAMMATICAL_LANDMARK_TYPES.find(type => type.id === item.type)?.label).filter(Boolean);
-    const button = el('button', { type: 'button', className: `token canvas-word${gloss ? ' has-gloss' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
+    const proposition = block.kind === 'proposition' ? state.project.propositions.find(item => item.id === block.id) : null;
+    const roles = (proposition?.constituentRoles ?? []).filter(assertion => state.project.constituents
+      .find(item => item.id === assertion.constituentId)?.tokenIds.includes(word.id)).map(item => item.role);
+    const anchored = (proposition?.anchors ?? []).some(item => item.tokenId === word.id);
+    const button = el('button', { type: 'button', className: `token canvas-word${gloss ? ' has-gloss' : ''}${anchored ? ' is-proposition-anchor' : ''}${roles.length ? ' has-grammatical-function' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
       lang: word.language, dir: 'auto', 'data-token-id': word.id, 'data-column': word.column, 'data-row': word.row,
+      ...(roles.length ? { 'data-grammatical-functions': roles.join(' ') } : {}),
       'aria-pressed': state.selectedTokens.has(word.id),
       'aria-label': `${word.text} · ${block.kind === 'source' ? 'unassigned' : `proposition ${state.project.propositions.findIndex(item => item.id === block.id) + 1}`} · column ${word.column + 1}, row ${word.row + 1}${landmarkNames.length ? ` · ${landmarkNames.join(', ')}` : ''}`,
-      title: 'Drag to place · Arrow keys to nudge · Double-click for word details' });
+      title: 'Drag to place · Arrow keys to nudge · A/S/P/O selects anchor/subject/predicate/object · D attaches beneath the predicate · Alt+Left/Right joins an adjacent phrase · Double-click for details' });
     button.append(el('span', { className: 'word-surface', text: displayTokenText(word) }),
       ...(gloss ? [el('span', { className: 'word-gloss', text: gloss.value, lang: gloss.language, dir: 'auto' })] : []),
       ...wordLandmarks.map(item => {
@@ -177,11 +183,14 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         });
       const anchors = (proposition.anchors ?? []).map(anchor => {
         const word = model.unit.tokens.find(token => token.id === anchor.tokenId)?.text ?? 'source cue';
+        const editAnchor = el('button', { type: 'button', className: 'quiet', text: 'Edit',
+          'aria-label': `Edit connective anchor ${word}` });
+        editAnchor.addEventListener('click', () => onEditPropositionAnchor(proposition.id, anchor.tokenId));
         const removeAnchor = el('button', { type: 'button', className: 'quiet', text: '×',
           'aria-label': `Remove connective anchor ${word}` });
         removeAnchor.addEventListener('click', () => onRemovePropositionAnchor(proposition.id, anchor.tokenId));
         return el('span', { className: 'semantic-badge connective', title: 'Connective proposition anchor' },
-          [el('span', { text: `◇ ${word}${anchor.function ? ` · ${anchor.function}` : ''}` }), removeAnchor]);
+          [el('span', { text: `◇ ${word}${anchor.function ? ` · ${anchor.function}` : ' · function unresolved'}` }), editAnchor, removeAnchor]);
       });
       const notes = (state.project.notes ?? []).filter(note => note.targetType === 'proposition' && note.targetId === proposition.id)
         .map(note => {
@@ -196,6 +205,43 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         ...participialAnalyses, ...syntacticLinks, ...anchors, ...notes, remove);
     } else heading.append(el('span', { className: 'source-heading', text: 'Source' }));
     wrapper.append(heading);
+    if (block.kind === 'proposition') {
+      const inline = (state.project.dependencies ?? []).filter(item => item.propositionId === block.id
+        && model.presentation.dependencyModes[item.id] === 'inline');
+      const remaining = new Set(inline.map(item => item.id));
+      while (remaining.size) {
+        const firstId = remaining.values().next().value;
+        const unitIds = new Set();
+        const pending = [inline.find(item => item.id === firstId)];
+        remaining.delete(firstId);
+        while (pending.length) {
+          const dependency = pending.pop();
+          unitIds.add(dependency.modifierId); unitIds.add(dependency.targetId);
+          for (const candidate of inline.filter(item => remaining.has(item.id)
+            && [item.modifierId, item.targetId].some(id => unitIds.has(id)))) {
+            remaining.delete(candidate.id); pending.push(candidate);
+          }
+        }
+        const tokenIds = new Set([...unitIds].flatMap(id => state.project.constituents.find(item => item.id === id)?.tokenIds ?? []));
+        const words = block.words.filter(item => tokenIds.has(item.id));
+        if (words.length && new Set(words.map(item => item.row)).size === 1) {
+          const left = Math.min(...words.map(item => item.column));
+          const right = Math.max(...words.map(item => item.column + item.width));
+          wrapper.append(positionElement(el('div', { className: 'phrase-bubble', 'aria-hidden': 'true' }),
+            model.gutter + left * CELL - 4, block.wordY - block.top + words[0].row * ROW - 4, (right - left) * CELL + 4));
+        }
+      }
+    }
+    if (block.kind === 'proposition' && !block.collapsedGroupId) {
+      const zones = SEMANTIC_DROP_SLOTS.filter(slot => slot.column < model.presentation.columns).map(slot => {
+        const width = Math.min(slot.width, model.presentation.columns - slot.column);
+        return positionElement(el('div', { className: `semantic-drop-zone ${slot.kind}`,
+          'data-semantic-kind': slot.kind, ...(slot.role ? { 'data-semantic-role': slot.role } : {}),
+          text: slot.label, 'aria-hidden': 'true' }), model.gutter + slot.column * CELL,
+        block.wordY - block.top - 20, width * CELL - 4);
+      });
+      wrapper.append(...zones);
+    }
     return [wrapper, ...block.words.flatMap(word => renderWord(word, block))];
   }
 
@@ -334,6 +380,46 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       return;
     }
     const button = event.target.closest('.canvas-word');
+    if (button && (event.altKey || ['a', 's', 'p', 'o', 'd'].includes(event.key.toLowerCase()))) {
+      const { block, word } = locateWord(button.dataset.tokenId);
+      if (block.kind !== 'proposition') return;
+      const key = event.key.toLowerCase();
+      const role = ({ s: 'subject', p: 'predicate', o: 'object' })[key];
+      const slot = key === 'a' ? SEMANTIC_DROP_SLOTS.find(item => item.kind === 'anchor')
+        : role ? SEMANTIC_DROP_SLOTS.find(item => item.role === role) : null;
+      if (slot) {
+        event.preventDefault();
+        onMoveWord(word.id, slot.column, 0, { kind: 'proposition', id: block.id,
+          semantic: slot.kind === 'anchor' ? { kind: 'anchor' } : { kind: 'role', role: slot.role } });
+        return;
+      }
+      if (key === 'd' || event.key === 'ArrowDown') {
+        const proposition = state.project.propositions.find(item => item.id === block.id);
+        const predicate = (proposition.constituentRoles ?? []).find(item => item.role === 'predicate');
+        const governorId = state.project.constituents.find(item => item.id === predicate?.constituentId)?.tokenIds[0];
+        const governor = block.words.find(item => item.id === governorId);
+        if (governor && governor.id !== word.id) {
+          event.preventDefault();
+          onMoveWord(word.id, Math.min(model.presentation.columns - word.width, governor.column + 1), governor.row + 1,
+            { kind: 'proposition', id: block.id,
+              semantic: { kind: 'dependency', governorTokenId: governor.id, function: 'general', mode: 'indented' } });
+        }
+        return;
+      }
+      if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        const index = block.words.findIndex(item => item.id === word.id);
+        const governor = block.words[index + (event.key === 'ArrowLeft' ? -1 : 1)];
+        if (governor) {
+          event.preventDefault();
+          const before = event.key === 'ArrowLeft';
+          onMoveWord(word.id, before ? Math.min(model.presentation.columns - word.width, governor.column + governor.width)
+            : Math.max(0, governor.column - word.width), governor.row,
+            { kind: 'proposition', id: block.id,
+              semantic: { kind: 'dependency', governorTokenId: governor.id, function: 'general', mode: 'inline' } });
+        }
+        return;
+      }
+    }
     if (!button || !deltas[event.key]) return;
     event.preventDefault();
     const { word } = locateWord(button.dataset.tokenId);
@@ -354,8 +440,11 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (!button || event.button !== 0) return;
     const rect = button.getBoundingClientRect();
     const { block, word } = locateWord(button.dataset.tokenId);
+    const phrase = (state.project.constituents ?? []).filter(item => item.tokenIds.length > 1 && item.tokenIds.includes(word.id))
+      .sort((a, b) => b.tokenIds.length - a.tokenIds.length)[0];
     drag = { button, block, word, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
-      grabX: (event.clientX - rect.left) / zoom, grabY: (event.clientY - rect.top) / zoom, active: false };
+      grabX: (event.clientX - rect.left) / zoom, grabY: (event.clientY - rect.top) / zoom,
+      phraseTokenIds: phrase?.tokenIds ?? [word.id], active: false };
     button.setPointerCapture(event.pointerId);
   });
 
@@ -388,6 +477,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       Object.assign(drag.ghost.style, { width: `${(drag.word.width * CELL - 4) * zoom}px`, height: `${WORD_HEIGHT * zoom}px`, fontSize: `${20 * zoom}px` });
       document.body.append(drag.ghost);
       drag.button.classList.add('is-dragging');
+      for (const tokenId of drag.phraseTokenIds) root.querySelector(`.canvas-word[data-token-id="${CSS.escape(tokenId)}"]`)
+        ?.classList.add('is-phrase-drag-member');
       drag.preview = el('div', { className: 'grid-preview' });
       root.append(drag.preview);
     }
@@ -411,6 +502,50 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     drag.column = Math.max(0, Math.min(model.presentation.columns - drag.word.width,
       Math.round(((event.clientX - rect.left) / zoom - drag.grabX - model.gutter) / CELL)));
     drag.row = Math.max(0, Math.min(MAX_CANVAS_ROW, Math.round((localY - drag.grabY - targetBlock.wordY) / ROW)));
+    root.querySelectorAll('.is-semantic-target').forEach(element => element.classList.remove('is-semantic-target'));
+    root.querySelectorAll('.is-phrase-drag-member').forEach(element => element.classList.remove('is-phrase-drag-member'));
+    drag.semanticTarget = null;
+    drag.semanticLabel?.remove(); drag.semanticLabel = null;
+    if (targetBlock.kind === 'proposition' && drag.block.kind === 'proposition' && targetBlock.id === drag.block.id) {
+      const slot = drag.row === 0 && SEMANTIC_DROP_SLOTS.find(item => drag.column >= item.column
+        && drag.column < item.column + item.width && item.column < model.presentation.columns);
+      if (slot) {
+        drag.semanticTarget = slot.kind === 'anchor' ? { kind: 'anchor' } : { kind: 'role', role: slot.role };
+        drag.column = slot.column;
+        root.querySelector(`.canvas-block[data-block-id="${CSS.escape(targetBlock.id)}"] .semantic-drop-zone[data-semantic-kind="${slot.kind}"]${slot.role ? `[data-semantic-role="${slot.role}"]` : ''}`)
+          ?.classList.add('is-semantic-target');
+      } else {
+        let governor = targetBlock.words.find(word => {
+          if (word.id === drag.word.id || drag.column > word.column + word.width
+            || drag.column + drag.word.width < word.column - 1) return false;
+          const bounds = root.querySelector(`.canvas-word[data-token-id="${CSS.escape(word.id)}"]`)?.getBoundingClientRect();
+          return bounds && event.clientY >= bounds.top - 10 && event.clientY <= bounds.bottom + 10;
+        });
+        const inline = Boolean(governor);
+        governor ??= targetBlock.words.find(word => word.id !== drag.word.id && drag.row === word.row + 1
+          && drag.column >= word.column && drag.column <= word.column + word.width + 2);
+        if (governor) {
+          drag.semanticTarget = { kind: 'dependency', governorTokenId: governor.id, function: 'general',
+            mode: inline ? 'inline' : 'indented' };
+          const sourceIndex = targetBlock.tokens.findIndex(item => item.id === drag.word.id);
+          const governorIndex = targetBlock.tokens.findIndex(item => item.id === governor.id);
+          drag.column = inline ? (sourceIndex > governorIndex
+            ? Math.min(model.presentation.columns - drag.word.width, governor.column + governor.width)
+            : Math.max(0, governor.column - drag.word.width))
+            : Math.min(model.presentation.columns - drag.word.width, governor.column + 1);
+          drag.row = inline ? governor.row : governor.row + 1;
+          root.querySelector(`.canvas-word[data-token-id="${CSS.escape(governor.id)}"]`)?.classList.add('is-semantic-target');
+        }
+      }
+      if (drag.semanticTarget) {
+        const label = drag.semanticTarget.kind === 'anchor' ? 'Anchor proposition cue'
+          : drag.semanticTarget.kind === 'role' ? `Assign ${drag.semanticTarget.role}`
+            : `${drag.semanticTarget.mode === 'inline' ? 'Join phrase with' : 'Attach beneath'} ${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text}`;
+        drag.semanticLabel = positionElement(el('div', { className: 'semantic-snap-preview', text: label }),
+          model.gutter + drag.column * CELL, targetBlock.wordY + drag.row * ROW - 22);
+        root.append(drag.semanticLabel);
+      }
+    }
     positionElement(drag.preview, model.gutter + drag.column * CELL, targetBlock.wordY + drag.row * ROW, drag.word.width * CELL - 4);
     drag.preview.style.height = `${WORD_HEIGHT}px`;
     Object.assign(drag.ghost.style, { left: `${event.clientX - drag.grabX * zoom}px`, top: `${event.clientY - drag.grabY * zoom}px` });
@@ -421,14 +556,16 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     const previous = drag;
     drag = null;
     root.querySelector('.canvas-block.is-drop-target')?.classList.remove('is-drop-target');
-    previous.ghost?.remove(); previous.preview?.remove(); previous.button.classList.remove('is-dragging');
+    root.querySelectorAll('.is-semantic-target').forEach(element => element.classList.remove('is-semantic-target'));
+    previous.ghost?.remove(); previous.preview?.remove(); previous.semanticLabel?.remove(); previous.button.classList.remove('is-dragging');
     if (previous.button.hasPointerCapture(previous.pointerId)) previous.button.releasePointerCapture(previous.pointerId);
     if (!previous.active) return;
     suppressClick = true;
     // Clear suppression after the pointer-generated click, including cancellation paths.
     setTimeout(() => { suppressClick = false; }, 0);
     if (commit) onMoveWord(previous.word.id, previous.column, previous.row,
-      previous.targetBlock ? { kind: previous.targetBlock.kind, id: previous.targetBlock.id } : null);
+      previous.targetBlock ? { kind: previous.targetBlock.kind, id: previous.targetBlock.id,
+        ...(previous.semanticTarget ? { semantic: previous.semanticTarget } : {}) } : null);
   }
   function finishGroupDrag(commit) {
     if (!groupDrag) return;

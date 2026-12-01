@@ -82,7 +82,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
 | UR-39 | P0 | Complete | Zoom, fit, scroll, and widen while retaining saved positions. |
-| UR-40 | P0 | Partial | Provide a reserved proposition anchor lane whose drop creates an anchor with function left reviewable; labeled Subject/Predicate/Object slots; determiner, preposition/complement, phrase, and modifier dependency targets; keyboard-equivalent previews; sparse hierarchy feedback; persistence and undo/redo. Word-grid snapping alone is complete. |
+| UR-40 | P0 | Complete | Headroom-preserving Anchor/Subject/Predicate/Object targets create editable assertions; horizontal snaps extend sparse phrase bubbles without replacing higher dependencies; beneath-and-offset snaps create editable, acyclic attachments; accepted semantics decorate the original words and derive layout; pointer and keyboard paths persist and use undo/redo. |
 | UR-41 | P0 | Complete | Collapse/reopen nested discourse groups while preserving propositions, tokens, relations, annotations, saved positions, persistence, and valid compacted layout. |
 | UR-42 | P0 | Complete | Move every word in a nested discourse group as one bounded grid translation by pointer or keyboard; preserve relative geometry, nesting, semantics, collapsed state, persistence, and undo/redo. |
 | UR-43 | P1 | Partial | Independently toggle all annotation/gloss layers; current gloss/landmark slices work. |

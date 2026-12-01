@@ -4,6 +4,12 @@ import { normalizeAnalysisPresentation, MAX_CANVAS_COLUMNS, MAX_CANVAS_ROW } fro
 export const CANVAS_CELL_WIDTH = 24;
 export const CANVAS_ROW_HEIGHT = 52;
 export const CANVAS_WORD_HEIGHT = 38;
+export const SEMANTIC_DROP_SLOTS = Object.freeze([
+  { kind: 'anchor', label: 'Discourse cue', column: 0, width: 4 },
+  { kind: 'role', role: 'subject', label: 'Subject', column: 5, width: 8 },
+  { kind: 'role', role: 'predicate', label: 'Predicate', column: 14, width: 8 },
+  { kind: 'role', role: 'object', label: 'Object', column: 23, width: 8 },
+]);
 
 /** Build source-ordered runs for propositions and words that are not yet assigned. */
 function collectCanvasBlocks(project, tokens) {
@@ -40,15 +46,58 @@ function findAvailableWordCell(point, occupied, columns) {
   return candidate;
 }
 
-function arrangeBlockWords(block, presentation, tokenWidths, reserved = null) {
+function semanticWordPlacements(project, block, presentation, tokenWidths) {
+  if (block.kind !== 'proposition') return {};
+  const placements = {};
+  const placeTokens = (tokenIds, column, row) => {
+    let cursor = column;
+    for (const tokenId of tokenIds.filter(id => block.tokens.some(token => token.id === id))) {
+      if (!placements[tokenId]) placements[tokenId] = { column: cursor, row };
+      const token = block.tokens.find(item => item.id === tokenId);
+      cursor += wordCellWidth(token, presentation.columns, tokenWidths);
+    }
+  };
+  let anchorColumn = 0;
+  for (const anchor of block.proposition.anchors ?? []) {
+    placeTokens([anchor.tokenId], anchorColumn, 0);
+    const token = block.tokens.find(item => item.id === anchor.tokenId);
+    if (token) anchorColumn += wordCellWidth(token, presentation.columns, tokenWidths);
+  }
+  for (const assertion of block.proposition.constituentRoles ?? []) {
+    const slot = SEMANTIC_DROP_SLOTS.find(item => item.role === assertion.role);
+    const constituent = project.constituents.find(item => item.id === assertion.constituentId);
+    if (slot && constituent && assertion.realization === 'explicit') placeTokens(constituent.tokenIds, slot.column, 0);
+  }
+  // Accepted dependencies render beneath and slightly right of their governor.
+  for (let pass = 0; pass < (project.dependencies?.length ?? 0) + 1; pass += 1) {
+    for (const dependency of project.dependencies ?? []) {
+      if (dependency.propositionId !== block.id || !dependency.targetId) continue;
+      const dependent = project.constituents.find(item => item.id === dependency.modifierId);
+      const governor = project.constituents.find(item => item.id === dependency.targetId);
+      const governorTokenId = governor?.tokenIds.find(id => block.tokens.some(token => token.id === id));
+      const governorPoint = presentation.words[governorTokenId] ?? placements[governorTokenId];
+      if (dependent && governorPoint) {
+        const inline = presentation.dependencyModes[dependency.id] === 'inline';
+        const governorToken = block.tokens.find(item => item.id === governorTokenId);
+        placeTokens(dependent.tokenIds, inline
+          ? governorPoint.column + wordCellWidth(governorToken, presentation.columns, tokenWidths)
+          : governorPoint.column + 1, inline ? governorPoint.row : governorPoint.row + 1);
+      }
+    }
+  }
+  return placements;
+}
+
+function arrangeBlockWords(block, presentation, tokenWidths, reserved = null, semanticWords = {}) {
   const placed = reserved ? [reserved] : [];
-  let cursor = { column: 0, row: 0 };
+  let cursor = { column: 0, row: block.kind === 'proposition' ? 1 : 0 };
   // Explicit placements take priority over default source-order flow.
-  const ordered = [...block.tokens].sort((a, b) => Number(Boolean(presentation.words[b.id])) - Number(Boolean(presentation.words[a.id])));
+  const ordered = [...block.tokens].sort((a, b) => Number(Boolean(presentation.words[b.id] ?? semanticWords[b.id]))
+    - Number(Boolean(presentation.words[a.id] ?? semanticWords[a.id])));
   for (const token of ordered) {
     if (token.id === reserved?.tokenId) continue;
     const width = wordCellWidth(token, presentation.columns, tokenWidths);
-    const saved = presentation.words[token.id];
+    const saved = presentation.words[token.id] ?? semanticWords[token.id];
     let point = saved ?? { column: block.rtl ? presentation.columns - cursor.column - width : cursor.column, row: cursor.row };
     if (saved) point = { ...point, column: Math.min(point.column, presentation.columns - width) };
     if (point.column < 0 || point.column + width > presentation.columns) point = { column: block.rtl ? presentation.columns - width : 0, row: point.row + 1 };
@@ -102,8 +151,9 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
       continue;
     }
     block.headingY = cursorY + block.starts.length * 30;
-    block.wordY = block.headingY + 32 + (block.relations.length ? 34 : 0);
-    block.words = block.collapsedGroupId ? [] : arrangeBlockWords(block, presentation, tokenWidths);
+    block.wordY = block.headingY + 52 + (block.relations.length ? 34 : 0);
+    block.words = block.collapsedGroupId ? [] : arrangeBlockWords(block, presentation, tokenWidths, null,
+      semanticWordPlacements(project, block, presentation, tokenWidths));
     const endingGroups = groups.filter(group => group.propositionIds.at(-1) === block.id).length;
     block.bottom = block.collapsedGroupId ? block.wordY + 28
       : block.wordY + (Math.max(0, ...block.words.map(word => word.row)) + 1) * CANVAS_ROW_HEIGHT + 16 + endingGroups * 6;
@@ -149,7 +199,8 @@ export function placeAnalysisCanvasWord(project, { tokenId, column, row }, { tok
   // Resolve from current geometry so default placements also remain stable during a move.
   const words = { ...canvas.presentation.words,
     ...Object.fromEntries(block.words.map(word => [word.id, { column: word.column, row: word.row }])) };
-  const placements = arrangeBlockWords(block, { ...canvas.presentation, words }, tokenWidths, reserved);
+  const placements = arrangeBlockWords(block, { ...canvas.presentation, words }, tokenWidths, reserved,
+    semanticWordPlacements(project, block, canvas.presentation, tokenWidths));
   return { ...project, layout: { ...canvas.presentation, words: { ...words,
     ...Object.fromEntries(placements.map(word => [word.id, { column: word.column, row: word.row }])) } } };
 }
@@ -185,7 +236,16 @@ export function moveAnalysisCanvasGroup(project, { groupId, columnDelta, rowDelt
 /** Reset visual placement without deleting any analysis. */
 export function resetAnalysisCanvas(project) {
   return { ...project, layout: { columns: project.layout?.columns ?? 36, words: {},
-    collapsedGroupIds: [...(project.layout?.collapsedGroupIds ?? [])] } };
+    collapsedGroupIds: [...(project.layout?.collapsedGroupIds ?? [])], dependencyModes: { ...(project.layout?.dependencyModes ?? {}) } } };
+}
+
+/** Store only the visual treatment of an accepted dependency; semantics remain in the dependency assertion. */
+export function setAnalysisDependencyPresentation(project, dependencyId, mode) {
+  if (!(project.dependencies ?? []).some(item => item.id === dependencyId)) throw new Error('Choose a known syntactic dependency.');
+  if (!['inline', 'indented'].includes(mode)) throw new Error('Choose inline or indented dependency presentation.');
+  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
+  return { ...project, layout: { ...presentation, dependencyModes: { ...presentation.dependencyModes, [dependencyId]: mode } } };
 }
 
 /** Grow the horizontal grid without changing any word coordinates or semantics. */

@@ -1,6 +1,6 @@
 import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, addAnalysisProposition,
   removeAnalysisProposition, addAnalysisGroup, updateAnalysisGroup, removeAnalysisGroup, addAnalysisRelation, addAnalysisTokenToProposition,
-  DISCOURSE_RELATION_TYPES, ANALYSIS_NOTE_CATEGORIES, addAnalysisPropositionAnchor, removeAnalysisPropositionAnchor,
+  DISCOURSE_RELATION_TYPES, ANALYSIS_NOTE_CATEGORIES, addAnalysisPropositionAnchor, updateAnalysisPropositionAnchor, removeAnalysisPropositionAnchor,
   addAnalysisGroupAnchor, removeAnalysisGroupAnchor,
   addAnalysisRelationAnchor, removeAnalysisRelationAnchor,
   addAnalysisConstituent, updateAnalysisConstituent, removeAnalysisConstituent,
@@ -8,11 +8,12 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   MODIFIER_FUNCTIONS, addAnalysisDependency, updateAnalysisDependency, removeAnalysisDependency,
   PARTICIPIAL_FUNCTIONS, addParticipialFunctionAnalysis, updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis,
   SYNTACTIC_LINK_TYPES, addSyntacticConstructionLink, updateSyntacticConstructionLink, removeSyntacticConstructionLink,
+  applyAnalysisSemanticDrop,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
   rejectParsedAnalysisProposal, restoreParsedAnalysisProposal } from './core/project.js';
-import { placeAnalysisCanvasWord, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
+import { placeAnalysisCanvasWord, moveAnalysisCanvasGroup, setAnalysisDependencyPresentation, resetAnalysisCanvas, widenAnalysisCanvas,
   setAnalysisGroupCollapsed } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
@@ -78,6 +79,7 @@ let editingGroupId = null;
 let editingDependencyId = null;
 let editingParticipialAnalysisId = null;
 let editingSyntacticLinkId = null;
+let editingPropositionAnchor = null;
 let operationQueue = Promise.resolve();
 let undoStack = [];
 let redoStack = [];
@@ -176,9 +178,24 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     let semanticProject = project;
     if (reassigned) semanticProject = addAnalysisTokenToProposition(project, { propositionId: target.id, tokenId });
     if (returned) semanticProject = removeAnalysisTokensFromProposition(project, { propositionId: current.id, tokenIds: [tokenId] });
+    if (target?.semantic) {
+      const dependencyId = crypto.randomUUID();
+      semanticProject = applyAnalysisSemanticDrop(semanticProject, { propositionId: target.id, tokenId,
+        target: target.semantic, constituentId: crypto.randomUUID(), governorConstituentId: crypto.randomUUID(),
+        dependencyId, phraseConstituentId: crypto.randomUUID() });
+      if (target.semantic.kind === 'dependency' && semanticProject.dependencies.some(item => item.id === dependencyId)) {
+        semanticProject = setAnalysisDependencyPresentation(semanticProject, dependencyId, target.semantic.mode ?? 'indented');
+      }
+    }
     await persistProject(placeAnalysisCanvasWord(semanticProject, { tokenId, column, row }, { tokenWidths: canvas.getWidths() }));
     canvas.focusWord(tokenId);
-    report(reassigned ? 'Missed word added to the proposition and placed on its grid.' : returned
+    if (target?.semantic?.kind === 'anchor') openPropositionAnchorEditor(target.id, tokenId);
+    report(target?.semantic?.kind === 'anchor' ? 'Proposition anchor created. Use the Inspector to classify or revise its cue function.'
+      : target?.semantic?.kind === 'role' ? `${target.semantic.role} grammatical function assigned by semantic drop.`
+        : target?.semantic?.kind === 'dependency' ? (target.semantic.mode === 'inline'
+          ? 'Phrase extended without changing its existing higher attachment. Use the Inspector to classify the dependency.'
+          : 'Syntactic attachment created. Use the Inspector to classify its function.')
+          : reassigned ? 'Missed word added to the proposition and placed on its grid.' : returned
       ? 'Word returned to unassigned source staging.' : 'Word placed on the grid. Source order and proposition membership are preserved.');
   }),
   onToggleProposition: (id, checked) => {
@@ -218,6 +235,7 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     report(collapsed ? 'Discourse group collapsed. Its analysis and word positions are preserved.'
       : 'Discourse group reopened with its saved analysis and positions.');
   }),
+  onEditPropositionAnchor: openPropositionAnchorEditor,
   onRemovePropositionAnchor: (propositionId, tokenId) => runUiOperation(async () => {
     await persistProject(removeAnalysisPropositionAnchor(project, { propositionId, tokenId }));
     report('Connective anchor removed. The source word and discourse relationships were retained.');
@@ -254,6 +272,19 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
 });
 
 function activeUnit() { return adaptAnalysisPassage(project.passage); }
+
+function openPropositionAnchorEditor(propositionId, tokenId) {
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  const anchor = proposition.anchors.find(item => item.tokenId === tokenId);
+  const token = activeUnit().tokens.find(item => item.id === tokenId);
+  editingPropositionAnchor = { propositionId, tokenId };
+  selectedTokens = new Set([tokenId]); selectedPropositions = new Set([propositionId]); selectedGroups.clear();
+  $('#anchor-selection').textContent = `${token.text} → proposition P${project.propositions.indexOf(proposition) + 1}`;
+  $('#anchor-function').value = anchor.function;
+  $('#save-anchor').textContent = 'Save anchor function';
+  $('#anchor-suggestion').hidden = true;
+  openCanvasEditor('#anchor-form');
+}
 
 function renderProject() {
   $('#welcome').hidden = Boolean(project);
@@ -419,7 +450,8 @@ function updateCanvasActions() {
     || (selectedPropositions.size !== 1 && selectedGroups.size !== 1 && !focusedRelationId);
   $('#open-role').disabled = selectedPropositions.size !== 1 || (!selectedTokens.size && !project.constituents.length);
   const selectedProposition = project.propositions.find(item => selectedPropositions.has(item.id));
-  $('#open-modifier').disabled = !selectedProposition || !(selectedProposition.constituentRoles?.length);
+  $('#open-modifier').disabled = !selectedProposition || project.constituents.filter(constituent =>
+    constituent.tokenIds.every(tokenId => selectedProposition.tokenIds.includes(tokenId))).length < 2;
   $('#open-participle').disabled = !selectedProposition || !(selectedProposition.constituentRoles?.length);
   $('#open-note').disabled = !((selectedTokens.size === 1 && selectedPropositions.size === 0) ||
     (selectedTokens.size === 0 && selectedPropositions.size === 1));
@@ -456,6 +488,45 @@ function inspectCanvasWord(id) {
   const annotations = unit.annotations.filter(item => item.targetTokenId === id);
   const notes = (project.notes ?? []).filter(item => item.targetType === 'token' && item.targetId === id);
   const connectiveSuggestion = suggestConnectiveCues(project, { includeRejected: true }).get(id);
+  const proposition = project.propositions.find(item => item.tokenIds.includes(id)
+    || (item.anchors ?? []).some(anchor => anchor.tokenId === id));
+  const syntacticUnitIds = new Set(project.constituents.filter(item => item.tokenIds.includes(id)).map(item => item.id));
+  const analysisItems = [];
+  for (const anchor of (proposition?.anchors ?? []).filter(item => item.tokenId === id)) {
+    const edit = el('button', { type: 'button', className: 'quiet', text: 'Edit function' });
+    edit.addEventListener('click', () => openPropositionAnchorEditor(proposition.id, id));
+    const remove = el('button', { type: 'button', className: 'quiet danger', text: 'Remove anchor' });
+    remove.addEventListener('click', () => runUiOperation(async () => {
+      await persistProject(removeAnalysisPropositionAnchor(project, { propositionId: proposition.id, tokenId: id }));
+      inspectCanvasWord(id); report('Connective anchor removed.');
+    }));
+    analysisItems.push(el('div', { className: 'inspector-analysis-item' }, [
+      el('p', { text: `Proposition anchor · ${anchor.function || 'function unresolved'}` }), edit, remove,
+    ]));
+  }
+  for (const assertion of (proposition?.constituentRoles ?? []).filter(item => syntacticUnitIds.has(item.constituentId))) {
+    const remove = el('button', { type: 'button', className: 'quiet danger', text: 'Remove function' });
+    remove.addEventListener('click', () => runUiOperation(async () => {
+      await persistProject(detachAnalysisConstituent(project, { propositionId: proposition.id,
+        constituentId: assertion.constituentId, role: assertion.role }));
+      inspectCanvasWord(id); report('Grammatical function removed.');
+    }));
+    analysisItems.push(el('div', { className: 'inspector-analysis-item' }, [
+      el('p', { text: `${assertion.realization} grammatical function · ${assertion.role}` }), remove,
+    ]));
+  }
+  for (const dependency of (project.dependencies ?? []).filter(item => item.propositionId === proposition?.id
+    && (syntacticUnitIds.has(item.modifierId) || syntacticUnitIds.has(item.targetId)))) {
+    const edit = el('button', { type: 'button', className: 'quiet', text: 'Edit dependency' });
+    edit.addEventListener('click', () => openDependencyEditor(dependency.id));
+    const remove = el('button', { type: 'button', className: 'quiet danger', text: 'Remove dependency' });
+    remove.addEventListener('click', () => runUiOperation(async () => {
+      await persistProject(removeAnalysisDependency(project, dependency.id)); inspectCanvasWord(id); report('Syntactic dependency removed.');
+    }));
+    analysisItems.push(el('div', { className: 'inspector-analysis-item' }, [
+      el('p', { text: `Syntactic dependency · ${dependency.function}` }), edit, remove,
+    ]));
+  }
   const annotationElement = item => {
     const description = describeLinguisticAnnotation(item);
     if (item.kind !== 'readingAlternative') return el('section', { className: 'linguistic-annotation', 'data-kind': item.kind,
@@ -479,6 +550,9 @@ function inspectCanvasWord(id) {
   closeEditors(); showInspector(); $('#inspector-empty').hidden = true; $('#word-inspector').hidden = false;
   $('#word-details').replaceChildren(el('p', { text: `${token.text} · ${token.language}`, lang: token.language, dir: 'auto' }),
     ...(token.reference ? [el('p', { text: token.reference.display })] : []),
+    ...(analysisItems.length ? [el('section', { className: 'word-analysis' }, [
+      el('h3', { text: 'Accepted analysis' }), ...analysisItems,
+    ])] : []),
     ...annotations.map(annotationElement),
     ...(annotations.length ? [] : [el('p', { text: 'No lexical annotations supplied for this word.' })]),
     ...(connectiveSuggestion ? [el('div', { className: 'connective-suggestion' }, [
@@ -654,6 +728,8 @@ $('#relation-form').addEventListener('submit', event => {
   });
 });
 $('#open-anchor').addEventListener('click', () => {
+  editingPropositionAnchor = null;
+  $('#save-anchor').textContent = 'Add connective anchor';
   const tokenId = [...selectedTokens][0];
   const token = activeUnit().tokens.find(item => item.id === tokenId);
   const suggestion = suggestConnectiveCues(project).get(tokenId);
@@ -681,14 +757,17 @@ $('#anchor-form').addEventListener('submit', event => {
     const tokenId = [...selectedTokens][0];
     const groupTarget = selectedGroups.size === 1 ? [...selectedGroups][0] : null;
     const relationTarget = selectedPropositions.size !== 1 && !groupTarget && focusedRelationId;
-    const next = groupTarget
+    const next = editingPropositionAnchor
+      ? updateAnalysisPropositionAnchor(project, { ...editingPropositionAnchor, function: $('#anchor-function').value })
+      : groupTarget
       ? addAnalysisGroupAnchor(project, { groupId: groupTarget, tokenId, function: $('#anchor-function').value })
       : relationTarget ? addAnalysisRelationAnchor(project, { relationId: focusedRelationId, tokenId, function: $('#anchor-function').value })
         : addAnalysisPropositionAnchor(project,
           { propositionId: [...selectedPropositions][0], tokenId, function: $('#anchor-function').value });
-    selectedTokens.clear(); selectedPropositions.clear(); selectedGroups.clear(); $('#anchor-function').value = ''; closeEditors();
+    const revised = Boolean(editingPropositionAnchor);
+    editingPropositionAnchor = null; selectedTokens.clear(); selectedPropositions.clear(); selectedGroups.clear(); $('#anchor-function').value = ''; closeEditors();
     await persistProject(next);
-    report(groupTarget ? 'Connective cue anchored to the discourse group without determining a relationship.' : relationTarget
+    report(revised ? 'Proposition anchor function updated.' : groupTarget ? 'Connective cue anchored to the discourse group without determining a relationship.' : relationTarget
       ? 'Connective cue anchored to the relationship without changing its semantic type.'
       : 'Connective cue anchored to the proposition without asserting a discourse relationship.');
   });
@@ -742,7 +821,8 @@ function openDependencyEditor(id = null) {
   const dependency = id ? project.dependencies.find(item => item.id === id) : null;
   const propositionId = dependency?.propositionId ?? [...selectedPropositions][0];
   const proposition = project.propositions.find(item => item.id === propositionId);
-  const constituentIds = [...new Set((proposition.constituentRoles ?? []).map(item => item.constituentId))];
+  const constituentIds = project.constituents.filter(constituent =>
+    constituent.tokenIds.every(tokenId => proposition.tokenIds.includes(tokenId))).map(item => item.id);
   const options = constituentIds.map(constituentId => {
     const constituent = project.constituents.find(item => item.id === constituentId);
     const text = constituent.label || activeUnit().tokens.filter(token => constituent.tokenIds.includes(token.id)).map(token => token.text).join(' ');

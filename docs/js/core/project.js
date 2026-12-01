@@ -103,6 +103,8 @@ export function restoreAnalysisProject(value) {
   const layout = normalizeAnalysisPresentation(value.layout, tokenIds);
   requireAnalysisCondition(layout.collapsedGroupIds.every(id => project.groups.some(group => group.id === id)),
     'Collapsed presentation state must refer to known discourse groups.');
+  requireAnalysisCondition(Object.keys(layout.dependencyModes).every(id => project.dependencies.some(item => item.id === id)),
+    'Dependency presentation state must refer to known syntactic dependencies.');
   return { ...project, layout };
 }
 
@@ -322,7 +324,9 @@ export function removeAnalysisConstituent(project, id) {
 }
 
 export const MODIFIER_FUNCTIONS = Object.freeze([
-  { id: 'general', label: 'General modifier' }, { id: 'attributive', label: 'Attributive adjective' },
+  { id: 'general', label: 'General dependent' }, { id: 'determiner', label: 'Determiner' },
+  { id: 'complement', label: 'Complement' }, { id: 'adverbial', label: 'Adverbial modifier' },
+  { id: 'attributive', label: 'Attributive adjective' },
   { id: 'predicative', label: 'Predicative adjective' }, { id: 'substantive', label: 'Substantive adjective' },
 ]);
 
@@ -394,11 +398,84 @@ export function addAnalysisDependency(project, { id, propositionId, modifierId, 
   requireAnalysisCondition(known.has(modifierId), 'Choose a known modifier constituent.');
   requireAnalysisCondition(modifierFunction === 'substantive' ? !targetId : known.has(targetId) && targetId !== modifierId,
     modifierFunction === 'substantive' ? 'A substantive adjective does not modify another constituent.' : 'Choose a different known target constituent.');
-  const roles = project.propositions.find(item => item.id === propositionId).constituentRoles ?? [];
-  requireAnalysisCondition(roles.some(item => item.constituentId === modifierId), 'Assign the modifier to this proposition first.');
-  if (targetId) requireAnalysisCondition(roles.some(item => item.constituentId === targetId), 'Assign the target constituent to this proposition first.');
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  for (const constituentId of [modifierId, targetId].filter(Boolean)) {
+    const constituent = project.constituents.find(item => item.id === constituentId);
+    requireAnalysisCondition(constituent.tokenIds.every(tokenId => proposition.tokenIds.includes(tokenId)),
+      'Explicit dependency units must be anchored inside the proposition.');
+  }
+  requireAnalysisCondition(!(project.dependencies ?? []).some(item => item.propositionId === propositionId
+    && item.modifierId === modifierId && item.targetId === targetId), 'That syntactic dependency already exists.');
+  if (targetId) {
+    const outgoing = new Map();
+    for (const item of (project.dependencies ?? []).filter(candidate => candidate.propositionId === propositionId && candidate.targetId)) {
+      outgoing.set(item.modifierId, [...(outgoing.get(item.modifierId) ?? []), item.targetId]);
+    }
+    const reaches = (cursor, sought, visited = new Set()) => {
+      if (cursor === sought) return true;
+      if (visited.has(cursor)) return false;
+      visited.add(cursor);
+      return (outgoing.get(cursor) ?? []).some(next => reaches(next, sought, visited));
+    };
+    requireAnalysisCondition(!reaches(targetId, modifierId), 'A syntactic dependency cannot create a cycle.');
+  }
   return { ...project, dependencies: [...(project.dependencies ?? []),
     { id, propositionId, modifierId, ...(targetId ? { targetId } : {}), function: modifierFunction }] };
+}
+
+function ensureTokenSyntacticUnit(project, tokenId, id, preferContaining = false) {
+  const candidates = (project.constituents ?? []).filter(item => item.tokenIds.includes(tokenId))
+    .sort((a, b) => b.tokenIds.length - a.tokenIds.length);
+  const existing = preferContaining ? candidates[0] : candidates.find(item => item.tokenIds.length === 1);
+  if (existing) return { project, constituentId: existing.id };
+  const token = adaptAnalysisPassage(project.passage).tokens.find(item => item.id === tokenId);
+  requireAnalysisCondition(token, 'Choose a source token for the syntactic unit.');
+  const next = addAnalysisConstituent(project, { id, tokenIds: [tokenId], label: token.text });
+  return { project: next, constituentId: id };
+}
+
+/** Apply one explicitly labeled semantic canvas target without persisting UI vocabulary. */
+export function applyAnalysisSemanticDrop(project, input) {
+  const { propositionId, tokenId, target } = input;
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  requireAnalysisCondition(proposition?.tokenIds.includes(tokenId), 'Drop a word within its proposition.');
+  if (target.kind === 'anchor') {
+    if ((proposition.anchors ?? []).some(item => item.tokenId === tokenId && item.kind === 'connective')) return project;
+    return addAnalysisPropositionAnchor(project, { propositionId, tokenId });
+  }
+  if (target.kind === 'role') {
+    requireAnalysisCondition(['subject', 'predicate', 'object'].includes(target.role), 'Choose a supported grammatical-function target.');
+    const ensured = ensureTokenSyntacticUnit(project, tokenId, input.constituentId, true);
+    const current = ensured.project.propositions.find(item => item.id === propositionId);
+    if ((current.constituentRoles ?? []).some(item => item.constituentId === ensured.constituentId && item.role === target.role)) return ensured.project;
+    return attachAnalysisConstituent(ensured.project, { propositionId, constituentId: ensured.constituentId,
+      role: target.role, realization: 'explicit' });
+  }
+  requireAnalysisCondition(target.kind === 'dependency' && target.governorTokenId !== tokenId,
+    'Choose a different word as the syntactic governor.');
+  requireAnalysisCondition(proposition.tokenIds.includes(target.governorTokenId), 'Choose a governor inside the same proposition.');
+  let ensured = ensureTokenSyntacticUnit(project, tokenId, input.constituentId, true);
+  const dependentId = ensured.constituentId;
+  ensured = ensureTokenSyntacticUnit(ensured.project, target.governorTokenId, input.governorConstituentId);
+  const dependent = ensured.project.constituents.find(item => item.id === dependentId);
+  requireAnalysisCondition(!dependent.tokenIds.includes(target.governorTokenId),
+    'Choose a governor outside the dependent phrase.');
+  if ((ensured.project.dependencies ?? []).some(item => item.propositionId === propositionId
+    && item.modifierId === dependentId && item.targetId === ensured.constituentId)) return ensured.project;
+  let next = addAnalysisDependency(ensured.project, { id: input.dependencyId, propositionId, modifierId: dependentId,
+    targetId: ensured.constituentId, function: target.function ?? 'general' });
+  if (target.mode === 'inline') {
+    const governor = next.constituents.find(item => item.id === ensured.constituentId);
+    const unit = adaptAnalysisPassage(next.passage);
+    const phraseTokenIds = [...new Set([...dependent.tokenIds, ...governor.tokenIds])]
+      .sort((a, b) => unit.tokens.findIndex(token => token.id === a) - unit.tokens.findIndex(token => token.id === b));
+    if (!next.constituents.some(item => item.tokenIds.length === phraseTokenIds.length
+      && item.tokenIds.every((id, index) => id === phraseTokenIds[index]))) {
+      const label = unit.tokens.filter(token => phraseTokenIds.includes(token.id)).map(token => token.text).join(' ');
+      next = addAnalysisConstituent(next, { id: input.phraseConstituentId, tokenIds: phraseTokenIds, label });
+    }
+  }
+  return next;
 }
 
 export function updateAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction }) {
@@ -410,7 +487,10 @@ export function updateAnalysisDependency(project, { id, propositionId, modifierI
 
 export function removeAnalysisDependency(project, id) {
   requireAnalysisCondition((project.dependencies ?? []).some(item => item.id === id), 'Choose a known grammatical dependency.');
-  return { ...project, dependencies: project.dependencies.filter(item => item.id !== id) };
+  const dependencyModes = { ...(project.layout?.dependencyModes ?? {}) };
+  delete dependencyModes[id];
+  return { ...project, dependencies: project.dependencies.filter(item => item.id !== id),
+    ...(project.layout ? { layout: { ...project.layout, dependencyModes } } : {}) };
 }
 
 export const SYNTACTIC_LINK_TYPES = Object.freeze([
@@ -518,6 +598,17 @@ export function removeAnalysisPropositionAnchor(project, { propositionId, tokenI
   requireAnalysisCondition(anchors.some(item => item.tokenId === tokenId && item.kind === kind), 'Choose a known proposition anchor.');
   return { ...project, propositions: project.propositions.map(item => item.id === propositionId
     ? { ...item, anchors: anchors.filter(anchor => anchor.tokenId !== tokenId || anchor.kind !== kind) } : item) };
+}
+
+export function updateAnalysisPropositionAnchor(project, { propositionId, tokenId, kind = 'connective', function: anchorFunction = '' }) {
+  requireAnalysisCondition(typeof anchorFunction === 'string', 'Anchor function must be text.');
+  const proposition = project.propositions.find(item => item.id === propositionId);
+  requireAnalysisCondition(proposition, 'Choose a known proposition.');
+  requireAnalysisCondition((proposition.anchors ?? []).some(item => item.tokenId === tokenId && item.kind === kind),
+    'Choose a known proposition anchor.');
+  return { ...project, propositions: project.propositions.map(item => item.id === propositionId
+    ? { ...item, anchors: item.anchors.map(anchor => anchor.tokenId === tokenId && anchor.kind === kind
+      ? { ...anchor, function: anchorFunction.trim() } : anchor) } : item) };
 }
 
 function groupBounds(project, group) {
@@ -649,6 +740,9 @@ export function removeAnalysisProposition(project, id) {
   const removedGroupIds = new Set(project.groups.filter(group => group.propositionIds.includes(id)).map(group => group.id));
   const removedEndpoints = new Set([id, ...removedGroupIds]);
   const removedRelationIds = new Set(project.relations.filter(item => removedEndpoints.has(item.from) || removedEndpoints.has(item.to)).map(item => item.id));
+  const removedDependencyIds = new Set((project.dependencies ?? []).filter(item => item.propositionId === id).map(item => item.id));
+  const dependencyModes = Object.fromEntries(Object.entries(project.layout?.dependencyModes ?? {})
+    .filter(([dependencyId]) => !removedDependencyIds.has(dependencyId)));
   return { ...project, propositions: project.propositions.filter(item => item.id !== id),
     dependencies: (project.dependencies ?? []).filter(item => item.propositionId !== id),
     syntacticLinks: (project.syntacticLinks ?? []).filter(item => item.from !== id && item.to !== id),
@@ -657,6 +751,7 @@ export function removeAnalysisProposition(project, id) {
     relations: project.relations.filter(item => !removedEndpoints.has(item.from) && !removedEndpoints.has(item.to)),
     notes: (project.notes ?? []).filter(item => !(item.targetType === 'proposition' && item.targetId === id)
       && !(item.targetType === 'relation' && removedRelationIds.has(item.targetId))),
+    ...(project.layout ? { layout: { ...project.layout, dependencyModes } } : {}),
     analysisProposals: (project.analysisProposals ?? []).map(item => item.acceptedEntityId === id
       ? Object.freeze(Object.fromEntries(Object.entries({ ...item, status: 'proposed' }).filter(([key]) => key !== 'acceptedEntityId'))) : item) };
 }
