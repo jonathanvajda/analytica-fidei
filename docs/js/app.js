@@ -4,6 +4,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   addAnalysisGroupAnchor, removeAnalysisGroupAnchor,
   addAnalysisRelationAnchor, removeAnalysisRelationAnchor,
   addAnalysisConstituent, updateAnalysisConstituent, removeAnalysisConstituent,
+  addRecoveredAnalysisElement, removeRecoveredAnalysisElement, applyRecoveredElementDrop, attachTokenToRecoveredGovernor,
   attachAnalysisConstituent, detachAnalysisConstituent,
   MODIFIER_FUNCTIONS, addAnalysisDependency, updateAnalysisDependency, removeAnalysisDependency,
   PARTICIPIAL_FUNCTIONS, addParticipialFunctionAnalysis, updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis,
@@ -82,6 +83,7 @@ let editingGroupId = null;
 let editingDependencyId = null;
 let editingParticipialAnalysisId = null;
 let implicitSlotTarget = null;
+let recoverySourceTokenId = null;
 let editingSyntacticLinkId = null;
 let editingPropositionAnchor = null;
 let operationQueue = Promise.resolve();
@@ -114,7 +116,8 @@ function closeSettings() {
 }
 
 function closeEditors() {
-  for (const selector of ['#group-form', '#relation-form', '#syntax-link-form', '#anchor-form', '#role-form', '#implicit-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
+  $('#word-context-menu').hidden = true;
+  for (const selector of ['#group-form', '#relation-form', '#syntax-link-form', '#anchor-form', '#role-form', '#implicit-form', '#recovery-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
   $('#context-drawer').hidden = true;
   $('#toggle-inspector').setAttribute('aria-expanded', 'false');
   $('#inspector-empty').hidden = false;
@@ -193,14 +196,25 @@ async function refreshProjectList() {
 const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), viewport: $('#canvas-viewport'), sizer: $('#canvas-sizer'),
   onSelectWord: selectCanvasWord,
   onInspectWord: inspectCanvasWord,
+  onReuseWord: openRecoveredElementEditor,
   onMoveWord: (tokenId, column, row, target = null) => runUiOperation(async () => {
-    const current = project.propositions.find(item => item.tokenIds.includes(tokenId));
-    const reassigned = target?.kind === 'proposition' && current?.id !== target.id;
-    const returned = target?.kind === 'source' && Boolean(current);
+    const recovered = (project.recoveredElements ?? []).find(item => item.id === tokenId);
+    const current = recovered ? project.propositions.find(item => item.id === recovered.propositionId)
+      : project.propositions.find(item => item.tokenIds.includes(tokenId));
+    const reassigned = !recovered && target?.kind === 'proposition' && current?.id !== target.id;
+    const returned = !recovered && target?.kind === 'source' && Boolean(current);
     let semanticProject = project;
     if (reassigned) semanticProject = addAnalysisTokenToProposition(project, { propositionId: target.id, tokenId });
     if (returned) semanticProject = removeAnalysisTokensFromProposition(project, { propositionId: current.id, tokenIds: [tokenId] });
-    if (target?.semantic) {
+    if (target?.semantic && recovered) {
+      semanticProject = applyRecoveredElementDrop(semanticProject, { propositionId: target.id, movedId: tokenId,
+        target: target.semantic, constituentId: crypto.randomUUID(), governorConstituentId: crypto.randomUUID(),
+        dependencyId: crypto.randomUUID() });
+    } else if (target?.semantic?.kind === 'dependency'
+      && (project.recoveredElements ?? []).some(item => item.id === target.semantic.governorTokenId)) {
+      semanticProject = attachTokenToRecoveredGovernor(semanticProject, { propositionId: target.id, tokenId,
+        recoveredId: target.semantic.governorTokenId, constituentId: crypto.randomUUID(), dependencyId: crypto.randomUUID() });
+    } else if (target?.semantic) {
       const dependencyId = crypto.randomUUID();
       semanticProject = applyAnalysisSemanticDrop(semanticProject, { propositionId: target.id, tokenId,
         target: target.semantic, constituentId: crypto.randomUUID(), governorConstituentId: crypto.randomUUID(),
@@ -802,15 +816,100 @@ const SLOT_COMPATIBLE_ROLES = Object.freeze({
   subject: ['subject'], predicate: ['predicate'], object: ['direct object', 'indirect object', 'object', 'complement'],
 });
 
+function showWordContextMenu(id, isRecovered, point) {
+  const menu = $('#word-context-menu');
+  const action = el('button', { type: 'button', role: 'menuitem',
+    text: isRecovered ? 'Inspect implied occurrence' : 'Reuse as implied elsewhere' });
+  action.addEventListener('click', () => { menu.hidden = true; openRecoveredElementEditor(id, isRecovered); });
+  const inspect = isRecovered ? [] : [(() => {
+    const button = el('button', { type: 'button', role: 'menuitem', text: 'Inspect source word' });
+    button.addEventListener('click', () => { menu.hidden = true; inspectCanvasWord(id); });
+    return button;
+  })()];
+  menu.replaceChildren(action, ...inspect);
+  Object.assign(menu.style, { left: `${Math.min(point.x, innerWidth - 230)}px`, top: `${Math.min(point.y, innerHeight - 120)}px` });
+  menu.hidden = false; action.focus();
+}
+
+function selectedRecoveryUnit() {
+  const id = $('#recovery-unit').value;
+  return id === '__word' ? null : project.constituents.find(item => item.id === id);
+}
+
+function configureRecoveryTargets() {
+  const unit = selectedRecoveryUnit();
+  const tokenIds = unit?.tokenIds ?? [recoverySourceTokenId];
+  const sourceProposition = project.propositions.find(item => tokenIds.every(id => item.tokenIds.includes(id)));
+  const targets = project.propositions.filter(item => item.id !== sourceProposition?.id
+    && !(project.recoveredElements ?? []).some(recovered => recovered.propositionId === item.id
+      && (unit ? recovered.constituentId === unit.id : recovered.sourceTokenId === recoverySourceTokenId)));
+  $('#recovery-proposition').replaceChildren(...targets.map(item => el('option', { value: item.id,
+    text: `P${project.propositions.findIndex(candidate => candidate.id === item.id) + 1}` })));
+  $('#recovery-proposition').disabled = !targets.length;
+  $('#recovery-form button[type="submit"]').disabled = !targets.length;
+  const label = unit ? implicitUnitName(unit) : activeUnit().tokens.find(item => item.id === recoverySourceTokenId)?.text;
+  $('#recovery-source').textContent = `Recover “${label}” as implied in another proposition.`;
+}
+
+function openRecoveredElementEditor(id, isRecovered = false, point = null) {
+  if (point?.context) { showWordContextMenu(id, isRecovered, point); return; }
+  if (isRecovered) {
+    const recovered = (project.recoveredElements ?? []).find(item => item.id === id);
+    const remove = el('button', { type: 'button', className: 'danger', text: 'Remove implied occurrence' });
+    remove.addEventListener('click', () => runUiOperation(async () => {
+      await persistProject(removeRecoveredAnalysisElement(project, id)); closeEditors();
+      report('Recovered occurrence removed; the original source word was retained.');
+    }));
+    closeEditors(); showInspector(); $('#inspector-empty').hidden = true; $('#word-inspector').hidden = false;
+    $('#word-details').replaceChildren(el('p', { text: `${recovered.label} · implied recovered occurrence` }),
+      el('p', { className: 'small subtle', text: 'References an earlier source word without adding source coverage.' }), remove);
+    return;
+  }
+  const token = activeUnit().tokens.find(item => item.id === id);
+  if (!token) return;
+  recoverySourceTokenId = id;
+  const containing = project.constituents.filter(item => item.tokenIds.length > 1 && item.tokenIds.includes(id));
+  $('#recovery-unit').replaceChildren(el('option', { value: '__word', text: `This word · ${token.text}` }),
+    ...containing.map(item => el('option', { value: item.id, text: `Syntactic unit · ${implicitUnitName(item)}` })));
+  configureRecoveryTargets();
+  openCanvasEditor('#recovery-form');
+}
+
+$('#recovery-unit').addEventListener('change', configureRecoveryTargets);
+
+$('#recovery-form').addEventListener('submit', event => {
+  event.preventDefault();
+  runUiOperation(async () => {
+    const token = activeUnit().tokens.find(item => item.id === recoverySourceTokenId);
+    const unit = selectedRecoveryUnit();
+    const propositionId = $('#recovery-proposition').value;
+    const next = addRecoveredAnalysisElement(project, { id: crypto.randomUUID(), propositionId,
+      sourceTokenId: recoverySourceTokenId, ...(unit ? { constituentId: unit.id } : {}),
+      label: unit ? implicitUnitName(unit) : token.text });
+    recoverySourceTokenId = null; closeEditors();
+    await persistProject(next);
+    report(`Created a draggable implied occurrence of “${unit ? implicitUnitName(unit) : token.text}”.`);
+  });
+});
+
 function implicitUnitName(constituent) {
   return constituent.label || activeUnit().tokens.filter(token => constituent.tokenIds.includes(token.id)).map(token => token.text).join(' ') || 'unnamed unit';
 }
 
 function configureImplicitNewFields() {
-  const supplying = $('#implicit-unit').value === '__new';
+  const selection = $('#implicit-unit').value;
+  const supplying = selection.startsWith('__new');
   $('#implicit-new-fields').hidden = !supplying;
   $('#implicit-label').required = supplying;
   $('#implicit-category').required = supplying;
+  if (selection === '__new_preposition') {
+    $('#implicit-category').value = 'preposition';
+    $('#implicit-category').disabled = true;
+    $('#implicit-label').placeholder = 'e.g. in, with, through';
+  } else {
+    $('#implicit-category').disabled = false;
+    $('#implicit-label').placeholder = 'e.g. Paul, gave, gift';
+  }
 }
 
 function openImplicitSlotEditor(propositionId, slotRole) {
@@ -821,10 +920,14 @@ function openImplicitSlotEditor(propositionId, slotRole) {
       .map(assertion => ({ assertion, propositionNumber: index + 1,
         constituent: project.constituents.find(item => item.id === assertion.constituentId) })))
     .filter(item => item.constituent).reverse();
+  const suppliedOptions = slotRole === 'predicate'
+    ? [el('option', { value: '__new_preposition', text: 'Add an implied preposition to this predicate' }),
+      el('option', { value: '__new', text: 'Supply another understood predicate or predicate component' })]
+    : [el('option', { value: '__new', text: `Supply a new understood ${slotRole === 'object' ? 'object' : slotRole}` })];
   $('#implicit-unit').replaceChildren(...candidates.map(item => el('option', { value: item.constituent.id,
     'data-source-role': item.assertion.role,
     text: `P${item.propositionNumber} · ${item.assertion.role} · ${implicitUnitName(item.constituent)}` })),
-  el('option', { value: '__new', text: `Supply a new understood ${slotRole === 'object' ? 'object' : slotRole}` }));
+  ...suppliedOptions);
   const categories = slotRole === 'subject'
     ? [['nominal', 'Nominal'], ['pronoun', 'Pronoun']]
     : slotRole === 'predicate'
@@ -847,9 +950,9 @@ $('#implicit-form').addEventListener('submit', event => {
     let next = project;
     let constituentId = selected;
     let role = slotRole === 'object' ? 'direct object' : slotRole;
-    if (selected === '__new') {
+    if (selected.startsWith('__new')) {
       constituentId = crypto.randomUUID();
-      const grammaticalCategory = $('#implicit-category').value;
+      const grammaticalCategory = selected === '__new_preposition' ? 'preposition' : $('#implicit-category').value;
       next = addAnalysisConstituent(next, { id: constituentId, tokenIds: [], label: $('#implicit-label').value,
         grammaticalCategory, provenance: { kind: 'user-supplied' } });
       if (grammaticalCategory === 'preposition') role = 'adjunct';
@@ -858,7 +961,7 @@ $('#implicit-form').addEventListener('submit', event => {
       if (slotRole === 'object' && SLOT_COMPATIBLE_ROLES.object.includes(sourceRole)) role = sourceRole;
     }
     next = attachAnalysisConstituent(next, { propositionId, constituentId, role, realization: 'implicit' });
-    if (selected === '__new' && $('#implicit-category').value === 'preposition') {
+    if (selected.startsWith('__new') && (selected === '__new_preposition' || $('#implicit-category').value === 'preposition')) {
       const predicate = next.propositions.find(item => item.id === propositionId)?.constituentRoles
         ?.find(item => item.role === 'predicate');
       if (predicate) next = addAnalysisDependency(next, { id: crypto.randomUUID(), propositionId,
@@ -866,7 +969,7 @@ $('#implicit-form').addEventListener('submit', event => {
     }
     implicitSlotTarget = null; closeEditors();
     await persistProject(next);
-    report(selected === '__new' ? 'Supplied implied grammatical element added without fabricating source text.'
+    report(selected.startsWith('__new') ? 'Supplied implied grammatical element added without fabricating source text.'
       : 'Earlier grammatical element reused implicitly in this proposition.');
   });
 });
@@ -1082,6 +1185,9 @@ $('#remove-relation').addEventListener('click', () => runUiOperation(async () =>
 }));
 
 for (const button of document.querySelectorAll('[data-close-popover]')) button.addEventListener('click', closeEditors);
+document.addEventListener('pointerdown', event => {
+  if (!$('#word-context-menu').hidden && !event.target.closest('#word-context-menu')) $('#word-context-menu').hidden = true;
+});
 $('#close-inspector').addEventListener('click', closeEditors);
 $('#toggle-inspector').addEventListener('click', () => {
   if (!$('#context-drawer').hidden) { closeEditors(); return; }

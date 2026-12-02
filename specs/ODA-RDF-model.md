@@ -75,6 +75,16 @@ predication while remaining distinct from the earlier verb token.
 This separation preserves the useful “reuse subject/verb/object” workflow without making
 the ontological claim that one textual constituent occurs twice.
 
+The interactive canvas therefore needs a proposition-specific visual occurrence for a
+recovered element. The occurrence refers to the `RecoveredElementAssertion` (and through
+it to the recovered analytic content), while the earlier source token remains the only
+textual token. The occurrence may carry layout coordinates and participate in editing
+targets, but it must not be counted as source coverage. Several recovered occurrences may
+refer to the same recovered content in different propositions. Dependencies and grammatical
+function assignments are scoped to the applicable syntactic analysis and proposition, so a
+recovered preposition can govern a complement in one proposition and the resulting phrase
+can modify that proposition's predicate without changing its uses elsewhere.
+
 ## Migration and UR-05
 
 The existing JavaScript analysis document becomes a legacy/materialized view. Migration

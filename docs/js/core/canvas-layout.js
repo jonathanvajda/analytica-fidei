@@ -11,6 +11,11 @@ export const SEMANTIC_DROP_SLOTS = Object.freeze([
   { kind: 'role', role: 'object', label: 'Object', column: 23, width: 8 },
 ]);
 
+function presentationIds(project) {
+  return [...adaptAnalysisPassage(project.passage).tokens.map(token => token.id),
+    ...(project.recoveredElements ?? []).map(item => item.id)];
+}
+
 /** Build source-ordered runs for propositions and words that are not yet assigned. */
 function collectCanvasBlocks(project, tokens) {
   const assigned = new Map(project.propositions.flatMap(proposition => proposition.tokenIds.map(id => [id, proposition])));
@@ -116,7 +121,7 @@ function arrangeBlockWords(block, presentation, tokenWidths, reserved = null, se
  */
 export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
   const unit = adaptAnalysisPassage(project.passage);
-  const presentation = normalizeAnalysisPresentation(project.layout, unit.tokens.map(token => token.id));
+  const presentation = normalizeAnalysisPresentation(project.layout, presentationIds(project));
   const groups = project.groups.map(group => ({ ...group,
     start: project.propositions.findIndex(item => item.id === group.propositionIds[0]),
     end: project.propositions.findIndex(item => item.id === group.propositionIds.at(-1)) }));
@@ -131,6 +136,11 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
     && ancestor.start <= group.start && ancestor.end >= group.end);
   const gutter = Math.max(110, 90 + groups.reduce((max, group) => Math.max(max, group.depth + 1), 0) * 24);
   const blocks = collectCanvasBlocks(project, unit.tokens);
+  for (const recovered of project.recoveredElements ?? []) {
+    const block = blocks.find(item => item.id === recovered.propositionId);
+    if (block) block.tokens.push({ id: recovered.id, text: recovered.label, language: unit.source.language,
+      isRecovered: true, constituentId: recovered.constituentId, sourceTokenId: recovered.sourceTokenId });
+  }
   let cursorY = 36;
   for (const block of blocks) {
     const collapsedGroup = collapsedByProposition.get(block.id);
@@ -214,7 +224,7 @@ export function moveAnalysisCanvasGroup(project, { groupId, columnDelta, rowDelt
   }
   const group = project.groups.find(item => item.id === groupId);
   if (!group) throw new Error('Choose a known discourse group.');
-  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const tokenIds = presentationIds(project);
   const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
   // Measure the full structure even when this group or one of its ancestors is collapsed.
   const expanded = { ...project, layout: { ...presentation, collapsedGroupIds: [] } };
@@ -243,7 +253,7 @@ export function resetAnalysisCanvas(project) {
 export function setAnalysisDependencyPresentation(project, dependencyId, mode) {
   if (!(project.dependencies ?? []).some(item => item.id === dependencyId)) throw new Error('Choose a known syntactic dependency.');
   if (!['inline', 'indented'].includes(mode)) throw new Error('Choose inline or indented dependency presentation.');
-  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const tokenIds = presentationIds(project);
   const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
   return { ...project, layout: { ...presentation, dependencyModes: { ...presentation.dependencyModes, [dependencyId]: mode } } };
 }
@@ -251,7 +261,7 @@ export function setAnalysisDependencyPresentation(project, dependencyId, mode) {
 /** Grow the horizontal grid without changing any word coordinates or semantics. */
 export function widenAnalysisCanvas(project, additionalColumns = 12) {
   if (!Number.isInteger(additionalColumns) || additionalColumns < 1) throw new Error('Choose a positive canvas extension.');
-  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const tokenIds = presentationIds(project);
   const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
   const columns = Math.min(MAX_CANVAS_COLUMNS, presentation.columns + additionalColumns);
   if (columns === presentation.columns) throw new Error('The canvas has reached its maximum supported width.');
@@ -262,7 +272,7 @@ export function widenAnalysisCanvas(project, additionalColumns = 12) {
 export function setAnalysisGroupCollapsed(project, groupId, collapsed) {
   if (!project.groups.some(group => group.id === groupId)) throw new Error('Choose a known discourse group.');
   if (typeof collapsed !== 'boolean') throw new Error('Collapsed state must be true or false.');
-  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const tokenIds = presentationIds(project);
   const presentation = normalizeAnalysisPresentation(project.layout, tokenIds);
   const ids = new Set(presentation.collapsedGroupIds);
   if (collapsed) ids.add(groupId); else ids.delete(groupId);

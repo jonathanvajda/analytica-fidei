@@ -27,6 +27,7 @@ function positionElement(element, left, top, width) {
  * @returns {{render:function(object):void,updateSelection:function(Set):void,setZoom:function(number):void,fitToView:function():number,focusWord:function(string):void,getWidths:function():object}}
  */
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
+  onReuseWord,
   onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup,
   onEditPropositionAnchor, onRemovePropositionAnchor,
   onOpenSlotMenu,
@@ -46,7 +47,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   function measureTokenWidths(project) {
     // Match the rendered font; supply only measurements to the headless layout engine.
     measurer.font = '20px "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
-    const tokens = computeAnalysisCanvas(project).unit.tokens;
+    const canvas = computeAnalysisCanvas(project);
+    const tokens = canvas.blocks.flatMap(block => block.tokens);
     return Object.fromEntries(tokens.map(token => [token.id, measurer.measureText(displayTokenText(token)).width + 26]));
   }
 
@@ -86,13 +88,15 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     const roles = (proposition?.constituentRoles ?? []).filter(assertion => state.project.constituents
       .find(item => item.id === assertion.constituentId)?.tokenIds.includes(word.id)).map(item => item.role);
     const anchored = (proposition?.anchors ?? []).some(item => item.tokenId === word.id);
-    const button = el('button', { type: 'button', className: `token canvas-word${gloss ? ' has-gloss' : ''}${anchored ? ' is-proposition-anchor' : ''}${roles.length ? ' has-grammatical-function' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
+    const button = el('button', { type: 'button', className: `token canvas-word${word.isRecovered ? ' recovered-word' : ''}${gloss ? ' has-gloss' : ''}${anchored ? ' is-proposition-anchor' : ''}${roles.length ? ' has-grammatical-function' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
       lang: word.language, dir: 'auto', 'data-token-id': word.id, 'data-column': word.column, 'data-row': word.row,
+      ...(word.isRecovered ? { 'data-recovered': 'true', 'data-constituent-id': word.constituentId } : {}),
       ...(roles.length ? { 'data-grammatical-functions': roles.join(' ') } : {}),
       'aria-pressed': state.selectedTokens.has(word.id),
       'aria-label': `${word.text} · ${block.kind === 'source' ? 'unassigned' : `proposition ${state.project.propositions.findIndex(item => item.id === block.id) + 1}`} · column ${word.column + 1}, row ${word.row + 1}${landmarkNames.length ? ` · ${landmarkNames.join(', ')}` : ''}`,
       title: 'Drag to place · Arrow keys to nudge · A/S/P/O selects anchor/subject/predicate/object · D attaches beneath the predicate · Alt+Left/Right joins an adjacent phrase · Double-click for details' });
     button.append(el('span', { className: 'word-surface', text: displayTokenText(word) }),
+      ...(word.isRecovered ? [el('span', { className: 'implied-marker', text: 'implied' })] : []),
       ...(gloss ? [el('span', { className: 'word-gloss', text: gloss.value, lang: gloss.language, dir: 'auto' })] : []),
       ...wordLandmarks.map(item => {
         const type = GRAMMATICAL_LANDMARK_TYPES.find(candidate => candidate.id === item.type);
@@ -372,11 +376,12 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
   root.addEventListener('click', event => {
     if (suppressClick) { suppressClick = false; return; }
     const button = event.target.closest('.canvas-word');
-    if (button) onSelectWord(button.dataset.tokenId, event.shiftKey);
+    if (button) button.dataset.recovered === 'true'
+      ? onReuseWord(button.dataset.tokenId, true) : onSelectWord(button.dataset.tokenId, event.shiftKey);
   });
   root.addEventListener('dblclick', event => {
     const button = event.target.closest('.canvas-word');
-    if (button) onInspectWord(button.dataset.tokenId);
+    if (button) button.dataset.recovered === 'true' ? onReuseWord(button.dataset.tokenId, true) : onInspectWord(button.dataset.tokenId);
   });
   root.addEventListener('contextmenu', event => {
     const zone = event.target.closest('.semantic-drop-zone[data-semantic-role]');
@@ -386,7 +391,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       return;
     }
     const button = event.target.closest('.canvas-word');
-    if (button) { event.preventDefault(); onInspectWord(button.dataset.tokenId); }
+    if (button) { event.preventDefault(); onReuseWord(button.dataset.tokenId, button.dataset.recovered === 'true',
+      { x: event.clientX, y: event.clientY, context: true }); }
   });
   root.addEventListener('keydown', event => {
     const deltas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -399,6 +405,11 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       return;
     }
     const button = event.target.closest('.canvas-word');
+    if (button && ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')) {
+      const bounds = button.getBoundingClientRect();
+      event.preventDefault(); onReuseWord(button.dataset.tokenId, button.dataset.recovered === 'true',
+        { x: bounds.left + 12, y: bounds.bottom + 4, context: true }); return;
+    }
     if (button && (event.altKey || ['a', 's', 'p', 'o', 'd'].includes(event.key.toLowerCase()))) {
       const { block, word } = locateWord(button.dataset.tokenId);
       if (block.kind !== 'proposition') return;

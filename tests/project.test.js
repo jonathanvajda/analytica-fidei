@@ -9,6 +9,7 @@ import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, ad
   addAnalysisTokenToProposition, removeAnalysisPropositionAnchor, detachAnalysisConstituent,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, addParticipialFunctionAnalysis,
+  addRecoveredAnalysisElement, removeRecoveredAnalysisElement, applyRecoveredElementDrop, attachTokenToRecoveredGovernor,
   updateParticipialFunctionAnalysis, removeParticipialFunctionAnalysis, addSyntacticConstructionLink,
   updateSyntacticConstructionLink, removeSyntacticConstructionLink } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
@@ -432,4 +433,29 @@ test('a supplied implicit syntactic unit has provenance without fabricated sourc
     role: 'subject', realization: 'explicit' })).toThrow(/explicit role/);
   expect(() => addAnalysisConstituent(project, { id: 'unprovenanced', tokenIds: [], label: 'someone',
     grammaticalCategory: 'nominal' })).toThrow(/provenance/);
+});
+
+test('recovered occurrences reuse one source word while accepting roles and dependencies per proposition', () => {
+  let project = withPropositions();
+  const tokens = adaptAnalysisPassage(project.passage).tokens;
+  project = addRecoveredAnalysisElement(project, { id: 'recovered-one', propositionId: 'p1', sourceTokenId: tokens[0].id });
+  project = addRecoveredAnalysisElement(project, { id: 'recovered-two', propositionId: 'p2', sourceTokenId: tokens[0].id });
+  expect(project.recoveredElements.map(item => item.sourceTokenId)).toEqual([tokens[0].id, tokens[0].id]);
+  expect(project.constituents.filter(item => item.tokenIds.includes(tokens[0].id))).toHaveLength(1);
+  project = applyRecoveredElementDrop(project, { propositionId: 'p1', movedId: 'recovered-one',
+    target: { kind: 'role', role: 'subject' } });
+  project = applyRecoveredElementDrop(project, { propositionId: 'p1', movedId: 'recovered-one',
+    target: { kind: 'dependency', governorTokenId: tokens[3].id, function: 'adverbial' },
+    governorConstituentId: 'governor', dependencyId: 'recovered-to-governor' });
+  project = attachTokenToRecoveredGovernor(project, { propositionId: 'p1', tokenId: tokens[2].id,
+    recoveredId: 'recovered-one', constituentId: 'dependent', dependencyId: 'dependency' });
+  expect(project.propositions.find(item => item.id === 'p1').constituentRoles[0]).toMatchObject({
+    role: 'subject', realization: 'implicit',
+  });
+  expect(project.dependencies[0]).toMatchObject({ modifierId: project.recoveredElements[0].constituentId,
+    targetId: 'governor', function: 'adverbial' });
+  expect(project.dependencies[1]).toMatchObject({ modifierId: 'dependent',
+    targetId: project.recoveredElements[0].constituentId });
+  expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project))).recoveredElements).toEqual(project.recoveredElements);
+  expect(() => removeRecoveredAnalysisElement(project, 'recovered-one')).toThrow(/dependencies/);
 });

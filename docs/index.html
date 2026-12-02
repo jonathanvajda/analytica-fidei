@@ -133,6 +133,14 @@
           <p class="small subtle">Earlier elements are referenced without copying their source words. A newly supplied element remains explicitly unexpressed and records user-supplied provenance.</p>
           <button class="primary" type="submit">Add implied element</button>
         </form>
+        <form id="recovery-form" class="canvas-popover" hidden>
+          <div class="popover-heading"><strong>Reuse word as implied</strong><button type="button" class="quiet" data-close-popover aria-label="Close recovered element editor">×</button></div>
+          <p id="recovery-source" class="small"></p>
+          <label for="recovery-unit">Recover</label><select id="recovery-unit" required></select>
+          <label for="recovery-proposition">Target proposition</label><select id="recovery-proposition" required></select>
+          <p class="small subtle">Creates a draggable recovered occurrence. The original source word remains the only source token.</p>
+          <button class="primary" type="submit">Create implied occurrence</button>
+        </form>
         <form id="modifier-form" class="canvas-popover" hidden>
           <div class="popover-heading"><strong id="modifier-form-title">Analyze a modifier</strong><button type="button" class="quiet" data-close-popover aria-label="Close modifier editor">×</button></div>
           <label for="modifier-constituent">Modifier</label><select id="modifier-constituent" required></select>
@@ -157,6 +165,7 @@
         </form>
         <section id="word-inspector" class="canvas-popover inspector" hidden aria-label="Word details"><strong>Word details</strong><div id="word-details"></div></section>
         </aside>
+      <div id="word-context-menu" class="local-context-menu" role="menu" hidden></div>
       </div>
       <div class="canvas-status"><span id="assignment-summary"></span><span id="relation-summary">Relationships appear beside their propositions.</span><button id="trace-argument" class="quiet" aria-pressed="false" hidden>Trace connected argument</button><button id="note-relation" class="quiet" hidden>Add relationship note</button><button id="edit-relation" class="quiet" hidden>Edit focused relation</button><button id="remove-relation" class="quiet danger" hidden>Remove focused relation</button></div>
     </section>

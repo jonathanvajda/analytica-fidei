@@ -582,15 +582,88 @@ test('slot-local menus reuse or supply implied grammatical elements without sour
   await expect(second.locator('.semantic-badge.role.implicit').filter({ hasText: 'direct object: understood gift' })).toBeVisible();
 
   await second.locator('.semantic-drop-zone[data-semantic-role="predicate"]').click();
-  await page.locator('#implicit-unit').selectOption('__new');
+  await expect(page.locator('#implicit-unit')).toContainText('Add an implied preposition to this predicate');
+  await page.locator('#implicit-unit').selectOption('__new_preposition');
   await page.locator('#implicit-label').fill('with');
-  await page.locator('#implicit-category').selectOption('preposition');
   await page.getByRole('button', { name: 'Add implied element', exact: true }).click();
   await expect(second.locator('.semantic-badge.role.implicit').filter({ hasText: 'adjunct: with' })).toBeVisible();
   await expect(second.locator('.semantic-badge.dependency')).toContainText('general: with → main predicate');
+
+  await second.locator('.semantic-drop-zone[data-semantic-role="predicate"]').click();
+  await page.locator('#implicit-unit').selectOption('__new_preposition');
+  await page.locator('#implicit-label').fill('through');
+  await page.getByRole('button', { name: 'Add implied element', exact: true }).click();
+  await expect(second.locator('.semantic-badge.role.implicit').filter({ hasText: 'adjunct: through' })).toBeVisible();
+  await expect(second.locator('.semantic-badge.dependency')).toHaveCount(2);
   await page.getByRole('button', { name: 'Inspector', exact: true }).click();
-  await expect(page.locator('.constituent-item').filter({ hasText: 'supplied implicit element · no source tokens' })).toHaveCount(2);
+  await expect(page.locator('.constituent-item').filter({ hasText: 'supplied implicit element · no source tokens' })).toHaveCount(3);
   await expect(page.locator('.canvas-word')).toHaveCount(sourceWordCount);
+});
+
+test('a source word becomes a draggable recovered occurrence and governs another word', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+  const originalCount = await page.locator('.canvas-word').count();
+  const original = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  const surface = (await original.locator('.word-surface').textContent()).trim();
+  await original.dispatchEvent('contextmenu');
+  await expect(page.locator('#word-context-menu')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Reuse as implied elsewhere' }).click();
+  await expect(page.locator('#recovery-source')).toContainText(`Recover “${surface}”`);
+  await page.locator('#recovery-proposition').selectOption({ label: 'P2' });
+  await page.getByRole('button', { name: 'Create implied occurrence' }).click();
+
+  const second = page.locator('.canvas-block.proposition').nth(1);
+  const recovered = page.locator('.canvas-word.recovered-word');
+  await expect(recovered.locator('.word-surface')).toHaveText(surface);
+  await expect(recovered.locator('.implied-marker')).toHaveText('implied');
+  await expect(page.locator('.canvas-word')).toHaveCount(originalCount + 1);
+  await page.getByRole('button', { name: 'Undo last edit' }).click();
+  await expect(page.locator('.canvas-word.recovered-word')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo last edit' }).click();
+  await expect(recovered.locator('.implied-marker')).toHaveText('implied');
+  await recovered.focus();
+  await recovered.press('s');
+  await expect(second.locator('.semantic-badge.role.implicit')).toContainText(`subject: ${surface}`);
+  await recovered.focus();
+  await recovered.press('ArrowDown');
+
+  const dependent = page.locator('.canvas-word:not(.recovered-word)[aria-label*="proposition 2"]').nth(1);
+  const from = await dependent.boundingBox();
+  const to = await recovered.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(second.locator('.semantic-badge.dependency')).toHaveCount(1);
+  await expect(recovered.locator('.implied-marker')).toHaveText('implied');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.canvas-word.recovered-word .implied-marker')).toHaveText('implied');
+});
+
+test('the word menu can recover an existing multiword syntactic unit', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(0).click();
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(1).click();
+  await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Assign role', exact: true }).click();
+  await page.locator('#role-label').fill('source phrase');
+  await page.locator('#role-type').selectOption('subject');
+  await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
+
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').first().dispatchEvent('contextmenu');
+  await page.getByRole('menuitem', { name: 'Reuse as implied elsewhere' }).click();
+  await expect(page.locator('#recovery-unit')).toContainText('Syntactic unit · source phrase');
+  await page.locator('#recovery-unit').selectOption({ label: 'Syntactic unit · source phrase' });
+  await page.locator('#recovery-proposition').selectOption({ label: 'P2' });
+  await page.getByRole('button', { name: 'Create implied occurrence' }).click();
+  await expect(page.locator('.canvas-word.recovered-word .word-surface')).toHaveText('source phrase');
+  await expect(page.locator('.canvas-word.recovered-word .implied-marker')).toHaveText('implied');
 });
 
 test('competing participial functions remain unresolved until the user selects one', async ({ page }) => {

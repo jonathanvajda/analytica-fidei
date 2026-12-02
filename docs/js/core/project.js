@@ -55,7 +55,7 @@ export function createAnalysisProject({ id, name, passage }) {
   requireAnalysisCondition(typeof name === 'string' && name.trim(), 'Give the project a name.');
   adaptAnalysisPassage(passage);
   return { schemaVersion: 1, id, name: name.trim(), passage: structuredClone(passage),
-    propositions: [], constituents: [], dependencies: [], syntacticLinks: [], participialAnalyses: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
+    propositions: [], constituents: [], recoveredElements: [], dependencies: [], syntacticLinks: [], participialAnalyses: [], groups: [], relations: [], notes: [], proposalReviews: [], analysisProposals: [] };
 }
 
 /** Restore through the same commands used for editing; reject invalid imports atomically.
@@ -71,6 +71,7 @@ export function restoreAnalysisProject(value) {
   // regardless of the order in which the backup was originally edited.
   for (const proposition of value.propositions) project = addAnalysisProposition(project,
     { id: proposition.id, tokenIds: proposition.tokenIds });
+  for (const recovered of value.recoveredElements ?? []) project = addRecoveredAnalysisElement(project, recovered);
   for (const proposition of value.propositions) {
     for (const role of proposition.constituentRoles ?? []) project = attachAnalysisConstituent(project,
       { propositionId: proposition.id, ...role });
@@ -99,7 +100,8 @@ export function restoreAnalysisProject(value) {
   'An accepted parsed proposal must reference its accepted analysis entity.');
   // Old v1 backups have no layout. Keep their semantic content and derive initial placement.
   if (value.layout === undefined) return project;
-  const tokenIds = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
+  const tokenIds = [...adaptAnalysisPassage(project.passage).tokens.map(token => token.id),
+    ...(project.recoveredElements ?? []).map(item => item.id)];
   const layout = normalizeAnalysisPresentation(value.layout, tokenIds);
   requireAnalysisCondition(layout.collapsedGroupIds.every(id => project.groups.some(group => group.id === id)),
     'Collapsed presentation state must refer to known discourse groups.');
@@ -249,7 +251,7 @@ export function removeAnalysisTokensFromProposition(project, { propositionId, to
 
 function analysisEntityIds(project) {
   return [...project.propositions, ...(project.constituents ?? []), ...(project.dependencies ?? []), ...project.groups, ...project.relations,
-    ...(project.syntacticLinks ?? []), ...(project.participialAnalyses ?? []), ...(project.notes ?? [])].map(item => item.id);
+    ...(project.recoveredElements ?? []), ...(project.syntacticLinks ?? []), ...(project.participialAnalyses ?? []), ...(project.notes ?? [])].map(item => item.id);
 }
 
 /** Add a user-authored note to one canonical analysis entity. */
@@ -305,6 +307,42 @@ export function addAnalysisConstituent(project, { id, tokenIds, label = '', gram
   return { ...project, constituents: [...(project.constituents ?? []), { id, tokenIds: [...tokenIds], label: label.trim(),
     ...(suppliedImplicit ? { grammaticalCategory: grammaticalCategory.trim(),
       provenance: { kind: 'user-supplied', ...(provenance.note ? { note: String(provenance.note).trim() } : {}) } } : {}) }] };
+}
+
+/** Create a proposition-specific recovered occurrence referring to one canonical source-anchored unit. */
+export function addRecoveredAnalysisElement(project, { id, propositionId, sourceTokenId, constituentId, label }) {
+  requireAnalysisCondition(typeof id === 'string' && id.trim() && !analysisEntityIds(project).includes(id),
+    'Recovered element ID must be unique.');
+  requireAnalysisCondition(project.propositions.some(item => item.id === propositionId), 'Choose a target proposition.');
+  const token = adaptAnalysisPassage(project.passage).tokens.find(item => item.id === sourceTokenId);
+  requireAnalysisCondition(token, 'Choose a source word to recover.');
+  let next = project;
+  let unitId = constituentId;
+  if (unitId) {
+    const unit = project.constituents.find(item => item.id === unitId);
+    requireAnalysisCondition(unit?.tokenIds.includes(sourceTokenId), 'The recovered syntactic unit must be anchored by the chosen source word.');
+  } else {
+    const existing = project.constituents.find(item => item.tokenIds.length === 1 && item.tokenIds[0] === sourceTokenId);
+    unitId = existing?.id ?? `${id}:unit`;
+    if (!existing) next = addAnalysisConstituent(next, { id: unitId, tokenIds: [sourceTokenId], label: label || token.text });
+  }
+  requireAnalysisCondition(!(next.recoveredElements ?? []).some(item => item.propositionId === propositionId
+    && item.constituentId === unitId), 'That element is already recovered in this proposition.');
+  return { ...next, recoveredElements: [...(next.recoveredElements ?? []), {
+    id, propositionId, sourceTokenId, constituentId: unitId, label: String(label || token.text),
+    provenance: { kind: 'recovered-from-source', sourceTokenId },
+  }] };
+}
+
+export function removeRecoveredAnalysisElement(project, id) {
+  const recovered = (project.recoveredElements ?? []).find(item => item.id === id);
+  requireAnalysisCondition(recovered, 'Choose a known recovered element.');
+  requireAnalysisCondition(!(project.dependencies ?? []).some(item => item.propositionId === recovered.propositionId
+    && (item.modifierId === recovered.constituentId || item.targetId === recovered.constituentId)),
+  'Remove dependencies involving this recovered element first.');
+  return { ...project, recoveredElements: project.recoveredElements.filter(item => item.id !== id),
+    propositions: project.propositions.map(item => item.id === recovered.propositionId
+      ? { ...item, constituentRoles: (item.constituentRoles ?? []).filter(role => role.constituentId !== recovered.constituentId) } : item) };
 }
 
 /** Rename a reusable constituent without changing its source anchors or role references. */
@@ -409,8 +447,14 @@ export function addAnalysisDependency(project, { id, propositionId, modifierId, 
   const proposition = project.propositions.find(item => item.id === propositionId);
   for (const constituentId of [modifierId, targetId].filter(Boolean)) {
     const constituent = project.constituents.find(item => item.id === constituentId);
-    requireAnalysisCondition(constituent.tokenIds.every(tokenId => proposition.tokenIds.includes(tokenId)),
-      'Explicit dependency units must be anchored inside the proposition.');
+    const textuallyPresent = constituent.tokenIds.length > 0
+      && constituent.tokenIds.every(tokenId => proposition.tokenIds.includes(tokenId));
+    const recoveredHere = (project.recoveredElements ?? []).some(item => item.propositionId === propositionId
+      && item.constituentId === constituentId);
+    const suppliedHere = !constituent.tokenIds.length && (proposition.constituentRoles ?? [])
+      .some(item => item.constituentId === constituentId && item.realization === 'implicit');
+    requireAnalysisCondition(textuallyPresent || recoveredHere || suppliedHere,
+      'Dependency units must be explicit or recovered inside the proposition.');
   }
   requireAnalysisCondition(!(project.dependencies ?? []).some(item => item.propositionId === propositionId
     && item.modifierId === modifierId && item.targetId === targetId), 'That syntactic dependency already exists.');
@@ -484,6 +528,35 @@ export function applyAnalysisSemanticDrop(project, input) {
     }
   }
   return next;
+}
+
+/** Apply a slot or dependency drop where either endpoint may be a recovered occurrence. */
+export function applyRecoveredElementDrop(project, { propositionId, movedId, target, constituentId, governorConstituentId, dependencyId }) {
+  const recovered = (project.recoveredElements ?? []).find(item => item.id === movedId);
+  requireAnalysisCondition(recovered?.propositionId === propositionId, 'Choose a recovered element in this proposition.');
+  if (target.kind === 'role') return attachAnalysisConstituent(project, { propositionId,
+    constituentId: recovered.constituentId, role: target.role, realization: 'implicit' });
+  requireAnalysisCondition(target.kind === 'dependency', 'Recovered elements can fill roles or grammatical dependencies.');
+  let next = project;
+  const governorRecovered = (project.recoveredElements ?? []).find(item => item.id === target.governorTokenId);
+  let governorId = governorRecovered?.constituentId;
+  if (!governorId) {
+    const ensured = ensureTokenSyntacticUnit(next, target.governorTokenId, governorConstituentId);
+    next = ensured.project; governorId = ensured.constituentId;
+  }
+  if ((next.dependencies ?? []).some(item => item.propositionId === propositionId
+    && item.modifierId === recovered.constituentId && item.targetId === governorId)) return next;
+  return addAnalysisDependency(next, { id: dependencyId, propositionId, modifierId: recovered.constituentId,
+    targetId: governorId, function: target.function ?? 'general' });
+}
+
+/** Attach a source word to a recovered governor without duplicating either source token. */
+export function attachTokenToRecoveredGovernor(project, { propositionId, tokenId, recoveredId, constituentId, dependencyId, function: dependencyFunction = 'general' }) {
+  const recovered = (project.recoveredElements ?? []).find(item => item.id === recoveredId && item.propositionId === propositionId);
+  requireAnalysisCondition(recovered, 'Choose a recovered governor in this proposition.');
+  const ensured = ensureTokenSyntacticUnit(project, tokenId, constituentId, true);
+  return addAnalysisDependency(ensured.project, { id: dependencyId, propositionId, modifierId: ensured.constituentId,
+    targetId: recovered.constituentId, function: dependencyFunction });
 }
 
 export function updateAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction }) {
