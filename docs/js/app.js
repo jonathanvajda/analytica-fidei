@@ -17,7 +17,7 @@ import { placeAnalysisCanvasWord, moveAnalysisCanvasGroup, setAnalysisDependency
   setAnalysisGroupCollapsed } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
-import { createUiElement as el, downloadProjectBackup, downloadTextFile, downloadSvgPng, safeFileStem } from './ui/dom.js';
+import { createUiElement as el, downloadTextFile, downloadSvgPng, safeFileStem } from './ui/dom.js';
 import { createAnalysisCanvasController } from './ui/analysis-canvas.js';
 import { createEditionLibrary, loadBundledEditionCatalog } from './adapters/edition-library.js';
 import { normalizeEditionCorpus } from './core/editions.js';
@@ -27,6 +27,8 @@ import { collectGrammaticalLandmarks, GRAMMATICAL_LANDMARK_TYPES } from './core/
 import { suggestConnectiveCues } from './core/connective-suggestions.js';
 import { createEditionBrowser } from './ui/edition-browser.js';
 import { describeLinguisticAnnotation } from './core/linguistic-annotation-display.js';
+import { activateAnalysisArtifact, addAnalysisArtifact, createAnalysisPortfolio, exportAnalysisPortfolio,
+  restoreAnalysisPortfolio, updateAnalysisArtifact } from './core/project-portfolio.js';
 
 const $ = selector => document.querySelector(selector);
 const THEME_STORAGE_KEY = 'analytica-fidei-theme';
@@ -66,6 +68,7 @@ try {
 
 let repository = null;
 let project = null;
+let portfolio = null;
 let selectedTokens = new Set();
 let selectedPropositions = new Set();
 let selectedGroups = new Set();
@@ -127,11 +130,12 @@ function showInspector() {
 async function persistProject(next, { history = true } = {}) {
   if (history && project?.id === next.id) { undoStack.push(project); redoStack = []; }
   project = next;
-  sessionProjects.set(next.id, structuredClone(next));
+  portfolio = updateAnalysisArtifact(portfolio, next);
+  sessionProjects.set(portfolio.project.projectId, structuredClone(portfolio));
   renderProject();
   if (repository) {
     try {
-      await repository.save(next);
+      await repository.savePortfolio(portfolio);
       $('#storage-status').textContent = 'Saved in this browser. Export a backup to keep a portable copy.';
     } catch (error) {
       $('#storage-status').textContent = 'Not saved to browser storage. Export a backup before leaving.';
@@ -141,7 +145,7 @@ async function persistProject(next, { history = true } = {}) {
   await refreshProjectList();
 }
 
-async function activateProject(next) {
+async function activateProject(next, containingPortfolio = null) {
   selectedTokens.clear(); selectedPropositions.clear(); selectedGroups.clear(); selectionAnchor = null; focusedRelationId = null; traceArgument = false;
   undoStack = []; redoStack = []; closeEditors(); closeSettings();
   if (!next.layout) {
@@ -149,23 +153,40 @@ async function activateProject(next) {
     const columns = Math.max(8, Math.floor((available - 158) / 24));
     next = { ...next, layout: { columns, words: {} } };
   }
+  portfolio = containingPortfolio ? activateAnalysisArtifact(containingPortfolio, next.id)
+    : createAnalysisPortfolio({ projectId: crypto.randomUUID(), label: next.name, analysis: next });
   showProjectDrawer(false);
   $('#mermaid-preview').hidden = true;
   await persistProject(next, { history: false });
 }
 
 async function refreshProjectList() {
-  const saved = repository ? await repository.list() : [];
-  const records = new Map([...saved, ...sessionProjects.values()].map(item => [item.id, item]));
-  $('#project-list').replaceChildren(...[...records.values()].map(item => {
-    const button = el('button', { text: item.name, className: 'project-link', 'aria-current': item.id === project?.id });
-    button.addEventListener('click', () => runUiOperation(async () => {
-      const record = sessionProjects.get(item.id) ?? await repository.get(item.id);
-      if (!record) throw new Error('Project no longer exists.');
-      await activateProject(restoreAnalysisProject(record)); report(`Opened ${record.name}.`);
-    }));
-    return button;
-  }));
+  const saved = repository ? await repository.listPortfolios() : [];
+  const records = new Map([...saved, ...sessionProjects.values()].map(item => [item.project.projectId, item]));
+  $('#project-list').replaceChildren(...[...records.values()].map(item => el('section', { className: 'portfolio-item' }, [
+    (() => {
+      const open = el('button', { text: item.project.label, className: 'portfolio-open',
+        'aria-label': `Open project ${item.project.label}` });
+      open.addEventListener('click', () => runUiOperation(async () => {
+        const record = sessionProjects.get(item.project.projectId) ?? await repository.getPortfolio(item.project.projectId);
+        if (!record) throw new Error('Project no longer exists.');
+        const selected = record.artifacts.find(candidate => candidate.artifactId === record.project.activeArtifactId);
+        await activateProject(selected.payload, record); report(`Opened ${selected.label}, the active analysis in ${record.project.label}.`);
+      }));
+      return open;
+    })(),
+    ...item.artifacts.map(artifact => {
+      const button = el('button', { text: artifact.label, className: 'project-link',
+        'aria-current': artifact.artifactId === project?.id });
+      button.addEventListener('click', () => runUiOperation(async () => {
+        const record = sessionProjects.get(item.project.projectId) ?? await repository.getPortfolio(item.project.projectId);
+        if (!record) throw new Error('Project no longer exists.');
+        const selected = record.artifacts.find(candidate => candidate.artifactId === artifact.artifactId);
+        await activateProject(selected.payload, record); report(`Opened ${selected.label}.`);
+      }));
+      return button;
+    }),
+  ])));
 }
 
 const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), viewport: $('#canvas-viewport'), sizer: $('#canvas-sizer'),
@@ -1073,7 +1094,20 @@ document.addEventListener('keydown', event => {
   }
 });
 
-$('#export-project').addEventListener('click', () => { downloadProjectBackup(project); report('JSON backup exported, including word positions.'); });
+$('#duplicate-analysis').addEventListener('click', () => runUiOperation(async () => {
+  const name = prompt('Name the duplicated analysis', `${project.name} copy`);
+  if (!name?.trim()) return;
+  const artifactId = crypto.randomUUID();
+  const duplicate = restoreAnalysisProject({ ...project, id: artifactId, name: name.trim() });
+  portfolio = addAnalysisArtifact(portfolio, duplicate, { artifactId });
+  await activateProject(duplicate, portfolio);
+  report('Analysis duplicated as an independent artifact in the same project.');
+}));
+$('#export-project').addEventListener('click', () => {
+  downloadTextFile(JSON.stringify(exportAnalysisPortfolio(portfolio), null, 2),
+    `${safeFileStem(portfolio.project.label)}_project.json`, 'application/json');
+  report(`Project exported with ${portfolio.artifacts.length} identified analysis artifacts.`);
+});
 $('#preview-mermaid').addEventListener('click', () => {
   $('#mermaid-source').textContent = createAnalysisMermaid(project);
   $('#mermaid-preview').hidden = false;
@@ -1105,9 +1139,9 @@ $('#proposal-file').addEventListener('change', event => runUiOperation(async () 
   } finally { event.target.value = ''; }
 }));
 $('#delete-project').addEventListener('click', () => runUiOperation(async () => {
-  if (!confirm(`Delete “${project.name}” from this browser? Export a backup first if you need it.`)) return;
-  if (repository) await repository.delete(project.id);
-  sessionProjects.delete(project.id); project = null; undoStack = []; redoStack = [];
+  if (!confirm(`Delete the project “${portfolio.project.label}” and all ${portfolio.artifacts.length} analyses from this browser? Export it first if you need it.`)) return;
+  if (repository) await repository.deletePortfolio(portfolio.project.projectId);
+  sessionProjects.delete(portfolio.project.projectId); project = null; portfolio = null; undoStack = []; redoStack = [];
   renderProject(); showProjectDrawer(true); await refreshProjectList(); report('Project deleted.');
 }));
 
@@ -1117,16 +1151,30 @@ for (const [selector, isProject] of [['#project-file', true], ['#passage-file', 
     if (!file) return;
     try {
       const value = JSON.parse(await file.text());
-      const next = isProject ? { ...restoreAnalysisProject(value), id: crypto.randomUUID(), name: `${value.name} (imported)` }
-        : createAnalysisProject({ id: crypto.randomUUID(), name: $('#project-name').value.trim() || file.name.replace(/\.json$/i, ''), passage: value });
-      await activateProject(next); report(isProject ? 'Backup opened as a separate project.' : 'Passage imported onto the canvas.');
+      if (isProject && value.kind === 'analytica-fidei-project') {
+        const imported = restoreAnalysisPortfolio(value);
+        if (repository && await repository.getPortfolio(imported.project.projectId)) throw new Error('A project with this identity already exists. Delete it before restoring this backup.');
+        if (repository) await repository.savePortfolio(imported);
+        sessionProjects.set(imported.project.projectId, imported);
+        const active = imported.artifacts.find(item => item.artifactId === imported.project.activeArtifactId);
+        await activateProject(active.payload, imported);
+        report(`Project restored with ${imported.artifacts.length} identified analysis artifacts.`);
+      } else {
+        const next = isProject ? { ...restoreAnalysisProject(value), id: crypto.randomUUID(), name: `${value.name} (imported)` }
+          : createAnalysisProject({ id: crypto.randomUUID(), name: $('#project-name').value.trim() || file.name.replace(/\.json$/i, ''), passage: value });
+        await activateProject(next); report(isProject ? 'Legacy backup opened as a separate project.' : 'Passage imported onto the canvas.');
+      }
     } finally { event.target.value = ''; }
   }));
 }
 
 await runUiOperation(async () => {
   try {
-    repository = await openAnalysisRepository(); $('#storage-status').textContent = 'Local storage ready. Projects stay on this browser.';
+    repository = await openAnalysisRepository();
+    const migration = await repository.migrateLegacy();
+    $('#storage-status').textContent = migration.migrated
+      ? `${migration.migrated} legacy ${migration.migrated === 1 ? 'analysis was' : 'analyses were'} copied and verified as projects; original records were retained.`
+      : 'Local storage ready. Projects stay on this browser.';
   } catch { $('#storage-status').textContent = 'Session only. Browser storage is unavailable; export before leaving.'; }
   await refreshProjectList();
   const results = await Promise.allSettled([loadBundledEditionCatalog(), repository ? repository.listEditions() : Promise.resolve([])]);

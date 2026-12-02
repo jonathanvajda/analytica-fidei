@@ -36,6 +36,30 @@ async function dragWord(page, token, dx, dy) {
   await expect(page.locator('#feedback')).toContainText('Word placed');
 }
 
+test('one project switches and reopens independently identified analyses of the same passage', async ({ page }) => {
+  await createPracticeProject(page);
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept('Second reading'));
+  await page.getByRole('button', { name: 'Duplicate analysis' }).click();
+  await expect(page.locator('#active-project-name')).toHaveText('Second reading');
+  await createProposition(page, 0, 2);
+
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  const portfolio = page.locator('.portfolio-item');
+  await expect(portfolio.getByRole('button', { name: 'Test analysis', exact: true })).toBeVisible();
+  await expect(portfolio.getByRole('button', { name: 'Second reading', exact: true })).toBeVisible();
+  await portfolio.getByRole('button', { name: 'Test analysis', exact: true }).click();
+  await expect(page.locator('.proposition')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await portfolio.getByRole('button', { name: 'Second reading', exact: true }).click();
+  await expect(page.locator('.proposition')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Open project Test analysis' }).click();
+  await expect(page.locator('#active-project-name')).toHaveText('Second reading');
+  await expect(page.locator('.proposition')).toHaveCount(1);
+});
+
 test('grammatical coordination and subordination coexist with discourse relationships', async ({ page }) => {
   await createPracticeProject(page);
   await createProposition(page, 0, 3);
@@ -118,9 +142,9 @@ test('one large canvas contains propositions, brackets, and directed relationshi
   await page.getByRole('button', { name: 'Save note' }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('button', { name: 'Export backup' }).click();
+  await page.getByRole('button', { name: 'Export project' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('Test_analysis.json');
+  expect(download.suggestedFilename()).toBe('Test_analysis_project.json');
   await page.reload();
   await page.getByRole('button', { name: 'Test analysis', exact: true }).click();
   await expect(page.locator('.bracket')).toHaveCount(1);
@@ -129,8 +153,10 @@ test('one large canvas contains propositions, brackets, and directed relationshi
   await expect(page.locator('.relation-note')).toContainText('Explains the main inference');
   await expect(page.locator('.relation-note')).toContainText('discourse');
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Delete project' }).click();
   await page.locator('#project-file').setInputFiles(await download.path());
-  await expect(page.locator('#active-project-name')).toHaveText('Test analysis (imported)');
+  await expect(page.locator('#active-project-name')).toHaveText('Test analysis');
   await expect(page.locator('.bracket')).toHaveCount(1);
   await page.locator('.relation-chip').click();
   await expect(page.locator('.relation-edge')).toHaveCount(1);

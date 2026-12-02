@@ -1,4 +1,4 @@
-const CACHE_NAME = 'analytica-fidei-v22';
+const CACHE_NAME = 'analytica-fidei-v23';
 const SHELL_ASSETS = [
   './', './index.html', './guide.html', './manifest.webmanifest',
   './css/typography.css', './css/workbench.css',
@@ -7,6 +7,7 @@ const SHELL_ASSETS = [
   './js/core/grammatical-landmarks.js',
   './js/core/linguistic-annotation-display.js',
   './js/core/oda-rdf.js',
+  './js/core/project-portfolio.js',
   './js/core/svg-export.js',
   './js/core/connective-suggestions.js',
   './js/core/parsed-analysis-proposals.js',
@@ -17,7 +18,7 @@ const SHELL_ASSETS = [
   './js/vendor/linguistic-adapters/lexical-annotations.js', './js/vendor/linguistic-adapters/source-model.js',
   './js/vendor/linguistic-adapters/text-spans.js', './js/vendor/linguistic-adapters/token-adapters.js',
   './js/vendor/linguistic-adapters/validation.js', './js/vendor/indexeddb/indexeddb-adapter.js',
-  './js/vendor/indexeddb/storage-error.js', './data/editions.json', './data/editions/sblgnt/LICENSE',
+  './js/vendor/indexeddb/storage-error.js', './js/vendor/indexeddb/project-records.js', './data/editions.json', './data/editions/sblgnt/LICENSE',
   './js/vendor/shared/namespace-registry/src/namespace-registry.js',
   './js/vendor/shared/rdf-io/src/rdf-model.js',
 ];

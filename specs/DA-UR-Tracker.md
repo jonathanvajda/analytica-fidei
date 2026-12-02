@@ -10,7 +10,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 |---|---:|---|---|
 | UR-01 | P0 | Complete | Create, rename, reopen, and delete independent projects; invalid data never overwrites a valid project. |
 | UR-02 | P0 | Complete | Choose an available book and contiguous supplied verse range; reject gaps and invalid ranges. |
-| UR-03 | P0 | Partial | Create one shared-contract project containing two identified `discourse-analysis` artifacts; switch, reopen, export/import, and non-destructively migrate them with identities intact. See `project-portfolio-model.md`. |
+| UR-03 | P0 | Complete | One ReasonLynx-informed project contains independently identified `discourse-analysis` artifacts (including the same passage), remembers the active artifact, and round-trips all identities through persistence and portable project export/import. Legacy analysis records are copied, fingerprint-verified, and retained during migration. See `project-portfolio-model.md`. |
 | UR-04 | P0 | Complete | Reopening storage restores source, semantic analysis, and saved presentation state. |
 | UR-05 | P0 | Partial | Store accepted analysis canonically as ODA RDF; JSON-LD/Turtle import/export round-trip all semantics and preserve safe unknown statements; portable legacy JSON backup already works. |
 | UR-06 | P1 | Complete | After installation, reload and open the bundled edition offline. |
