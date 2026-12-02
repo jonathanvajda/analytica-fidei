@@ -545,6 +545,54 @@ test('an explicit verb can be defined once and reused implicitly in another prop
   await expect(page.locator('#constituent-library')).toBeHidden();
 });
 
+test('slot-local menus reuse or supply implied grammatical elements without source copies', async ({ page }) => {
+  await createPracticeProject(page);
+  const sourceWordCount = await page.locator('.canvas-word').count();
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+  await page.locator('.canvas-word').first().click();
+  await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Assign role', exact: true }).click();
+  await page.locator('#role-label').fill('earlier subject');
+  await page.locator('#role-type').selectOption('subject');
+  await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
+
+  await page.locator('.canvas-word').nth(3).click();
+  await page.getByRole('checkbox', { name: 'Select proposition 2', exact: true }).check();
+  await page.getByRole('button', { name: 'Assign role', exact: true }).click();
+  await page.locator('#role-label').fill('main predicate');
+  await page.locator('#role-type').selectOption('predicate');
+  await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
+
+  const second = page.locator('.canvas-block.proposition').nth(1);
+  const subjectSlot = second.locator('.semantic-drop-zone[data-semantic-role="subject"]');
+  await subjectSlot.dispatchEvent('contextmenu');
+  await expect(page.locator('#implicit-form-title')).toHaveText('Add implied subject');
+  await expect(page.locator('#implicit-unit')).toContainText('P1 · subject · earlier subject');
+  await page.getByRole('button', { name: 'Add implied element', exact: true }).click();
+  await expect(second.locator('.semantic-badge.role.implicit')).toContainText('subject: earlier subject');
+
+  const objectSlot = second.locator('.semantic-drop-zone[data-semantic-role="object"]');
+  await objectSlot.focus();
+  await objectSlot.press('Shift+F10');
+  await page.locator('#implicit-unit').selectOption('__new');
+  await page.locator('#implicit-label').fill('understood gift');
+  await page.locator('#implicit-category').selectOption('nominal');
+  await page.getByRole('button', { name: 'Add implied element', exact: true }).click();
+  await expect(second.locator('.semantic-badge.role.implicit').filter({ hasText: 'direct object: understood gift' })).toBeVisible();
+
+  await second.locator('.semantic-drop-zone[data-semantic-role="predicate"]').click();
+  await page.locator('#implicit-unit').selectOption('__new');
+  await page.locator('#implicit-label').fill('with');
+  await page.locator('#implicit-category').selectOption('preposition');
+  await page.getByRole('button', { name: 'Add implied element', exact: true }).click();
+  await expect(second.locator('.semantic-badge.role.implicit').filter({ hasText: 'adjunct: with' })).toBeVisible();
+  await expect(second.locator('.semantic-badge.dependency')).toContainText('general: with → main predicate');
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await expect(page.locator('.constituent-item').filter({ hasText: 'supplied implicit element · no source tokens' })).toHaveCount(2);
+  await expect(page.locator('.canvas-word')).toHaveCount(sourceWordCount);
+});
+
 test('competing participial functions remain unresolved until the user selects one', async ({ page }) => {
   await createPracticeProject(page);
   await createProposition(page, 0, 4);

@@ -81,6 +81,7 @@ let noteDraftTarget = null;
 let editingGroupId = null;
 let editingDependencyId = null;
 let editingParticipialAnalysisId = null;
+let implicitSlotTarget = null;
 let editingSyntacticLinkId = null;
 let editingPropositionAnchor = null;
 let operationQueue = Promise.resolve();
@@ -113,7 +114,7 @@ function closeSettings() {
 }
 
 function closeEditors() {
-  for (const selector of ['#group-form', '#relation-form', '#syntax-link-form', '#anchor-form', '#role-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
+  for (const selector of ['#group-form', '#relation-form', '#syntax-link-form', '#anchor-form', '#role-form', '#implicit-form', '#modifier-form', '#participle-form', '#note-form', '#word-inspector']) $(selector).hidden = true;
   $('#context-drawer').hidden = true;
   $('#toggle-inspector').setAttribute('aria-expanded', 'false');
   $('#inspector-empty').hidden = false;
@@ -257,6 +258,7 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
       : 'Discourse group reopened with its saved analysis and positions.');
   }),
   onEditPropositionAnchor: openPropositionAnchorEditor,
+  onOpenSlotMenu: openImplicitSlotEditor,
   onRemovePropositionAnchor: (propositionId, tokenId) => runUiOperation(async () => {
     await persistProject(removeAnalysisPropositionAnchor(project, { propositionId, tokenId }));
     report('Connective anchor removed. The source word and discourse relationships were retained.');
@@ -390,7 +392,9 @@ function renderConstituentLibrary() {
       });
     return el('div', { className: 'constituent-item' }, [
       el('p', { text: constituent.label || sourceText }),
-      el('p', { className: 'small subtle', text: `${sourceText} · ${uses} ${uses === 1 ? 'use' : 'uses'}` }),
+      el('p', { className: 'small subtle', text: constituent.provenance?.kind === 'user-supplied'
+        ? `${constituent.grammaticalCategory} · supplied implicit element · no source tokens · ${uses} ${uses === 1 ? 'use' : 'uses'}`
+        : `${sourceText} · ${uses} ${uses === 1 ? 'use' : 'uses'}` }),
       el('div', { className: 'toolbar' }, [addNote, rename, remove]),
       ...(notes.length ? [el('div', { className: 'constituent-notes' }, notes)] : []),
     ]);
@@ -791,6 +795,79 @@ $('#anchor-form').addEventListener('submit', event => {
     report(revised ? 'Proposition anchor function updated.' : groupTarget ? 'Connective cue anchored to the discourse group without determining a relationship.' : relationTarget
       ? 'Connective cue anchored to the relationship without changing its semantic type.'
       : 'Connective cue anchored to the proposition without asserting a discourse relationship.');
+  });
+});
+
+const SLOT_COMPATIBLE_ROLES = Object.freeze({
+  subject: ['subject'], predicate: ['predicate'], object: ['direct object', 'indirect object', 'object', 'complement'],
+});
+
+function implicitUnitName(constituent) {
+  return constituent.label || activeUnit().tokens.filter(token => constituent.tokenIds.includes(token.id)).map(token => token.text).join(' ') || 'unnamed unit';
+}
+
+function configureImplicitNewFields() {
+  const supplying = $('#implicit-unit').value === '__new';
+  $('#implicit-new-fields').hidden = !supplying;
+  $('#implicit-label').required = supplying;
+  $('#implicit-category').required = supplying;
+}
+
+function openImplicitSlotEditor(propositionId, slotRole) {
+  implicitSlotTarget = { propositionId, slotRole };
+  const targetIndex = project.propositions.findIndex(item => item.id === propositionId);
+  const candidates = project.propositions.slice(0, targetIndex).flatMap((proposition, index) =>
+    (proposition.constituentRoles ?? []).filter(assertion => SLOT_COMPATIBLE_ROLES[slotRole].includes(assertion.role))
+      .map(assertion => ({ assertion, propositionNumber: index + 1,
+        constituent: project.constituents.find(item => item.id === assertion.constituentId) })))
+    .filter(item => item.constituent).reverse();
+  $('#implicit-unit').replaceChildren(...candidates.map(item => el('option', { value: item.constituent.id,
+    'data-source-role': item.assertion.role,
+    text: `P${item.propositionNumber} · ${item.assertion.role} · ${implicitUnitName(item.constituent)}` })),
+  el('option', { value: '__new', text: `Supply a new understood ${slotRole === 'object' ? 'object' : slotRole}` }));
+  const categories = slotRole === 'subject'
+    ? [['nominal', 'Nominal'], ['pronoun', 'Pronoun']]
+    : slotRole === 'predicate'
+      ? [['verb', 'Verb or predicate expression'], ['preposition', 'Preposition dependent on the predicate'], ['predicate-component', 'Other predicate component']]
+      : [['nominal', 'Nominal'], ['pronoun', 'Pronoun'], ['complement', 'Complement']];
+  $('#implicit-category').replaceChildren(...categories.map(([value, text]) => el('option', { value, text })));
+  $('#implicit-form-title').textContent = `Add implied ${slotRole}`;
+  $('#implicit-target').textContent = `Proposition ${targetIndex + 1} · ${slotRole} slot`;
+  $('#implicit-label').value = '';
+  configureImplicitNewFields();
+  openCanvasEditor('#implicit-form');
+}
+
+$('#implicit-unit').addEventListener('change', configureImplicitNewFields);
+$('#implicit-form').addEventListener('submit', event => {
+  event.preventDefault();
+  runUiOperation(async () => {
+    const { propositionId, slotRole } = implicitSlotTarget;
+    const selected = $('#implicit-unit').value;
+    let next = project;
+    let constituentId = selected;
+    let role = slotRole === 'object' ? 'direct object' : slotRole;
+    if (selected === '__new') {
+      constituentId = crypto.randomUUID();
+      const grammaticalCategory = $('#implicit-category').value;
+      next = addAnalysisConstituent(next, { id: constituentId, tokenIds: [], label: $('#implicit-label').value,
+        grammaticalCategory, provenance: { kind: 'user-supplied' } });
+      if (grammaticalCategory === 'preposition') role = 'adjunct';
+    } else {
+      const sourceRole = $('#implicit-unit').selectedOptions[0]?.dataset.sourceRole;
+      if (slotRole === 'object' && SLOT_COMPATIBLE_ROLES.object.includes(sourceRole)) role = sourceRole;
+    }
+    next = attachAnalysisConstituent(next, { propositionId, constituentId, role, realization: 'implicit' });
+    if (selected === '__new' && $('#implicit-category').value === 'preposition') {
+      const predicate = next.propositions.find(item => item.id === propositionId)?.constituentRoles
+        ?.find(item => item.role === 'predicate');
+      if (predicate) next = addAnalysisDependency(next, { id: crypto.randomUUID(), propositionId,
+        modifierId: constituentId, targetId: predicate.constituentId, function: 'general' });
+    }
+    implicitSlotTarget = null; closeEditors();
+    await persistProject(next);
+    report(selected === '__new' ? 'Supplied implied grammatical element added without fabricating source text.'
+      : 'Earlier grammatical element reused implicitly in this proposition.');
   });
 });
 

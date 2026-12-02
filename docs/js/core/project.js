@@ -288,15 +288,23 @@ export function updateAnalysisNote(project, { id, text, category }) {
  * @param {AnalysisConstituent} input Constituent identity and source tokens.
  * @returns {AnalysisProject}
  */
-export function addAnalysisConstituent(project, { id, tokenIds, label = '' }) {
+export function addAnalysisConstituent(project, { id, tokenIds, label = '', grammaticalCategory, provenance }) {
   const unit = adaptAnalysisPassage(project.passage);
   requireAnalysisCondition(typeof id === 'string' && id.trim() && !analysisEntityIds(project).includes(id), 'Constituent ID must be unique.');
   requireAnalysisCondition(typeof label === 'string', 'Constituent label must be text.');
-  requireAnalysisCondition(Array.isArray(tokenIds) && tokenIds.length > 0, 'A constituent requires source tokens.');
+  requireAnalysisCondition(Array.isArray(tokenIds), 'A syntactic unit requires an ordered source-token array.');
+  const suppliedImplicit = tokenIds.length === 0;
+  requireAnalysisCondition(!suppliedImplicit || label.trim(), 'A supplied implicit syntactic unit requires a readable label.');
+  requireAnalysisCondition(!suppliedImplicit || typeof grammaticalCategory === 'string' && grammaticalCategory.trim(),
+    'A supplied implicit syntactic unit requires a grammatical category.');
+  requireAnalysisCondition(!suppliedImplicit || provenance?.kind === 'user-supplied',
+    'A supplied implicit syntactic unit requires explicit provenance.');
   const known = new Set(unit.tokens.map(token => token.id));
   requireAnalysisCondition(new Set(tokenIds).size === tokenIds.length && tokenIds.every(id => known.has(id)),
     'Constituent tokens must be unique words from this source passage.');
-  return { ...project, constituents: [...(project.constituents ?? []), { id, tokenIds: [...tokenIds], label: label.trim() }] };
+  return { ...project, constituents: [...(project.constituents ?? []), { id, tokenIds: [...tokenIds], label: label.trim(),
+    ...(suppliedImplicit ? { grammaticalCategory: grammaticalCategory.trim(),
+      provenance: { kind: 'user-supplied', ...(provenance.note ? { note: String(provenance.note).trim() } : {}) } } : {}) }] };
 }
 
 /** Rename a reusable constituent without changing its source anchors or role references. */
@@ -543,7 +551,8 @@ export function attachAnalysisConstituent(project, { propositionId, constituentI
   const proposition = project.propositions.find(item => item.id === propositionId);
   requireAnalysisCondition(proposition, 'Choose a known proposition.');
   const constituent = project.constituents.find(item => item.id === constituentId);
-  requireAnalysisCondition(realization !== 'explicit' || constituent.tokenIds.every(id => proposition.tokenIds.includes(id)),
+  requireAnalysisCondition(realization !== 'explicit' || constituent.tokenIds.length > 0
+    && constituent.tokenIds.every(id => proposition.tokenIds.includes(id)),
     'An explicit role must be anchored inside the proposition; use implicit when reusing it elsewhere.');
   const roles = proposition.constituentRoles ?? [];
   requireAnalysisCondition(!roles.some(item => item.constituentId === constituentId && item.role === role.trim()),

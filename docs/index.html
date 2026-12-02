@@ -122,6 +122,17 @@
           <p class="small subtle">Define selected source words once, then reuse that same constituent in propositions where it is understood but unexpressed.</p>
           <button class="primary" type="submit">Save grammatical role</button>
         </form>
+        <form id="implicit-form" class="canvas-popover" hidden>
+          <div class="popover-heading"><strong id="implicit-form-title">Add implied element</strong><button type="button" class="quiet" data-close-popover aria-label="Close implied element editor">×</button></div>
+          <p id="implicit-target" class="small"></p>
+          <label for="implicit-unit">Understood element</label><select id="implicit-unit" required></select>
+          <div id="implicit-new-fields" hidden>
+            <label for="implicit-label">Readable label</label><input id="implicit-label" maxlength="120" placeholder="e.g. Paul, gave, in">
+            <label for="implicit-category">Grammatical category</label><select id="implicit-category"></select>
+          </div>
+          <p class="small subtle">Earlier elements are referenced without copying their source words. A newly supplied element remains explicitly unexpressed and records user-supplied provenance.</p>
+          <button class="primary" type="submit">Add implied element</button>
+        </form>
         <form id="modifier-form" class="canvas-popover" hidden>
           <div class="popover-heading"><strong id="modifier-form-title">Analyze a modifier</strong><button type="button" class="quiet" data-close-popover aria-label="Close modifier editor">×</button></div>
           <label for="modifier-constituent">Modifier</label><select id="modifier-constituent" required></select>

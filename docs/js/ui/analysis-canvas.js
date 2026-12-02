@@ -29,6 +29,7 @@ function positionElement(element, left, top, width) {
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
   onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup,
   onEditPropositionAnchor, onRemovePropositionAnchor,
+  onOpenSlotMenu,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
   onFocusRelation, onRemoveRelationAnchor, onRemoveGroupAnchor, onSetGroupCollapsed,
   onEditParticipialAnalysis, onRemoveParticipialAnalysis, onEditSyntacticLink, onRemoveSyntacticLink }) {
@@ -235,10 +236,22 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (block.kind === 'proposition' && !block.collapsedGroupId) {
       const zones = SEMANTIC_DROP_SLOTS.filter(slot => slot.column < model.presentation.columns).map(slot => {
         const width = Math.min(slot.width, model.presentation.columns - slot.column);
-        return positionElement(el('div', { className: `semantic-drop-zone ${slot.kind}`,
+        const zone = el(slot.role ? 'button' : 'div', { className: `semantic-drop-zone ${slot.kind}`,
           'data-semantic-kind': slot.kind, ...(slot.role ? { 'data-semantic-role': slot.role } : {}),
-          text: slot.label, 'aria-hidden': 'true' }), model.gutter + slot.column * CELL,
-        block.wordY - block.top - 20, width * CELL - 4);
+          text: slot.label, ...(slot.role ? { type: 'button',
+            'aria-label': `${slot.label} slot for proposition ${state.project.propositions.findIndex(item => item.id === block.id) + 1}; open implied element menu`,
+            title: `Click or right-click to add an implied ${slot.label.toLowerCase()}` } : { 'aria-hidden': 'true' }) });
+        if (slot.role) {
+          zone.addEventListener('click', () => onOpenSlotMenu(block.id, slot.role));
+          zone.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); onOpenSlotMenu(block.id, slot.role); });
+          zone.addEventListener('keydown', event => {
+            if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
+              event.preventDefault(); onOpenSlotMenu(block.id, slot.role);
+            }
+          });
+        }
+        return positionElement(zone, model.gutter + slot.column * CELL,
+          block.wordY - block.top - 20, width * CELL - 4);
       });
       wrapper.append(...zones);
     }
@@ -366,6 +379,12 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (button) onInspectWord(button.dataset.tokenId);
   });
   root.addEventListener('contextmenu', event => {
+    const zone = event.target.closest('.semantic-drop-zone[data-semantic-role]');
+    if (zone) {
+      event.preventDefault();
+      onOpenSlotMenu(zone.closest('.canvas-block').dataset.blockId, zone.dataset.semanticRole);
+      return;
+    }
     const button = event.target.closest('.canvas-word');
     if (button) { event.preventDefault(); onInspectWord(button.dataset.tokenId); }
   });

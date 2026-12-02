@@ -414,3 +414,22 @@ test('supplied written and read alternatives preserve the canonical source token
   expect(() => adaptAnalysisPassage({ ...passage, records: [{ text: 'הוא', readingAlternative: { written: 'היא', read: 'הוא' } }] }))
     .toThrow(/written form must equal/);
 });
+
+test('a supplied implicit syntactic unit has provenance without fabricated source tokens', () => {
+  let project = withPropositions();
+  project = addAnalysisConstituent(project, { id: 'understood-subject', tokenIds: [], label: 'Paul',
+    grammaticalCategory: 'nominal', provenance: { kind: 'user-supplied' } });
+  project = attachAnalysisConstituent(project, { propositionId: 'p1', constituentId: 'understood-subject',
+    role: 'subject', realization: 'implicit' });
+  const restored = restoreAnalysisProject(JSON.parse(JSON.stringify(project)));
+  expect(restored.constituents.find(item => item.id === 'understood-subject')).toMatchObject({
+    tokenIds: [], label: 'Paul', grammaticalCategory: 'nominal', provenance: { kind: 'user-supplied' },
+  });
+  expect(restored.propositions.find(item => item.id === 'p1').constituentRoles).toContainEqual({
+    constituentId: 'understood-subject', role: 'subject', realization: 'implicit',
+  });
+  expect(() => attachAnalysisConstituent(restored, { propositionId: 'p2', constituentId: 'understood-subject',
+    role: 'subject', realization: 'explicit' })).toThrow(/explicit role/);
+  expect(() => addAnalysisConstituent(project, { id: 'unprovenanced', tokenIds: [], label: 'someone',
+    grammaticalCategory: 'nominal' })).toThrow(/provenance/);
+});

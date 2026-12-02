@@ -1,4 +1,4 @@
-const CACHE_NAME = 'analytica-fidei-v23';
+const CACHE_NAME = 'analytica-fidei-v24';
 const SHELL_ASSETS = [
   './', './index.html', './guide.html', './manifest.webmanifest',
   './css/typography.css', './css/workbench.css',

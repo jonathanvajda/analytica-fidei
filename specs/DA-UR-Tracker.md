@@ -58,6 +58,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR-53 | TBD | Not started | Separate supporting-display changes from explicitly starting another edition's analysis. |
 | UR-81 | TBD | Complete | Define a constituent once and reuse it as an explicit or implicit proposition role. |
 | UR-86 | TBD | Partial | Extend UR-40 with language-specific construction targets, compatibility rules, and explanatory validation; do not duplicate the P0 cross-language snap baseline. |
+| UR-87 | P0 | Complete | From a Subject, Predicate, or Object slot, open an accessible local menu and add an implied compatible element by reusing a clearly identified earlier syntactic unit or supplying a stable non-textual unit; preserve grammatical typing, provenance, editability, undo/redo, and source-token integrity. |
 
 ## Propositions and discourse
 
