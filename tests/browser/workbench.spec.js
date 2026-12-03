@@ -12,7 +12,7 @@ async function createPracticeProject(page, language = 'en') {
 }
 
 async function createProposition(page, start, end) {
-  for (let index = start; index < end; index += 1) await page.locator('.canvas-word').nth(index).click();
+  for (let index = start; index < end; index += 1) await page.locator('.canvas-word').nth(index).click({ modifiers: ['Control'] });
   await page.getByRole('button', { name: 'Create proposition', exact: true }).click();
   await expect(page.locator('#feedback')).toContainText('Proposition created');
 }
@@ -520,6 +520,7 @@ test('an explicit verb can be defined once and reused implicitly in another prop
   await expect(page.locator('#feedback')).toContainText('Reusable constituent assigned');
   await expect(page.locator('.semantic-badge.role.implicit')).toContainText('predicate: shared verb');
   await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await page.locator('#constituent-library summary').click();
   await expect(page.locator('.constituent-item')).toContainText('2 uses');
   page.once('dialog', dialog => dialog.accept('renamed verb'));
   await page.getByRole('button', { name: 'Rename constituent shared verb' }).click();
@@ -609,12 +610,9 @@ test('a source word becomes a draggable recovered occurrence and governs another
   const surface = (await original.locator('.word-surface').textContent()).trim();
   await original.dispatchEvent('contextmenu');
   await expect(page.locator('#word-context-menu')).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Reuse as implied elsewhere' }).click();
-  await expect(page.locator('#recovery-source')).toContainText(`Recover “${surface}”`);
-  await page.locator('#recovery-proposition').selectOption({ label: 'P2' });
-  await page.getByRole('button', { name: 'Create implied occurrence' }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate as implied here' }).click();
 
-  const second = page.locator('.canvas-block.proposition').nth(1);
+  const second = page.locator('.canvas-block.proposition').first();
   const recovered = page.locator('.canvas-word.recovered-word');
   await expect(recovered.locator('.word-surface')).toHaveText(surface);
   await expect(recovered.locator('.implied-marker')).toHaveText('implied');
@@ -629,7 +627,7 @@ test('a source word becomes a draggable recovered occurrence and governs another
   await recovered.focus();
   await recovered.press('ArrowDown');
 
-  const dependent = page.locator('.canvas-word:not(.recovered-word)[aria-label*="proposition 2"]').nth(1);
+  const dependent = page.locator('.canvas-word:not(.recovered-word)[aria-label*="proposition 1"]').nth(1);
   const from = await dependent.boundingBox();
   const to = await recovered.boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -644,26 +642,39 @@ test('a source word becomes a draggable recovered occurrence and governs another
   await expect(page.locator('.canvas-word.recovered-word .implied-marker')).toHaveText('implied');
 });
 
-test('the word menu can recover an existing multiword syntactic unit', async ({ page }) => {
+test('the word menu immediately duplicates the word rather than opening the phrase chooser', async ({ page }) => {
   await createPracticeProject(page);
   await createProposition(page, 0, 3);
   await createProposition(page, 3, 6);
-  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(0).click();
-  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(1).click();
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(0).click({ modifiers: ['Control'] });
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').nth(1).click({ modifiers: ['Control'] });
   await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
   await page.getByRole('button', { name: 'Assign role', exact: true }).click();
   await page.locator('#role-label').fill('source phrase');
   await page.locator('#role-type').selectOption('subject');
   await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
 
-  await page.locator('.canvas-word[aria-label*="proposition 1"]').first().dispatchEvent('contextmenu');
-  await page.getByRole('menuitem', { name: 'Reuse as implied elsewhere' }).click();
-  await expect(page.locator('#recovery-unit')).toContainText('Syntactic unit · source phrase');
-  await page.locator('#recovery-unit').selectOption({ label: 'Syntactic unit · source phrase' });
-  await page.locator('#recovery-proposition').selectOption({ label: 'P2' });
-  await page.getByRole('button', { name: 'Create implied occurrence' }).click();
-  await expect(page.locator('.canvas-word.recovered-word .word-surface')).toHaveText('source phrase');
+  const original = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  const surface = (await original.locator('.word-surface').textContent()).trim();
+  await original.dispatchEvent('contextmenu');
+  await page.getByRole('menuitem', { name: 'Duplicate as implied here' }).click();
+  await expect(page.locator('#recovery-form')).toBeHidden();
+  await expect(page.locator('.canvas-word.recovered-word .word-surface')).toHaveText(surface);
   await expect(page.locator('.canvas-word.recovered-word .implied-marker')).toHaveText('implied');
+});
+
+test('a supplied word can be recovered as implied inside its own proposition', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 3);
+  const original = page.locator('.canvas-word:not(.recovered-word)[aria-label*="proposition 1"]').first();
+  const surface = (await original.locator('.word-surface').textContent()).trim();
+  await original.dispatchEvent('contextmenu');
+  await page.getByRole('menuitem', { name: 'Duplicate as implied here' }).click();
+  await expect(page.locator('#recovery-form')).toBeHidden();
+  const recovered = page.locator('.canvas-word.recovered-word[aria-label*="proposition 1"]');
+  await expect(recovered.locator('.word-surface')).toHaveText(surface);
+  await expect(recovered.locator('.implied-marker')).toHaveText('implied');
+  await expect(original).toBeVisible();
 });
 
 test('competing participial functions remain unresolved until the user selects one', async ({ page }) => {
@@ -780,7 +791,7 @@ test('dragging an adjacent missed source word into a proposition assigns it', as
   await page.mouse.move(propositionBox.x + propositionBox.width / 2, propositionBox.y + propositionBox.height / 2, { steps: 12 });
   await expect(page.locator('.proposition')).toHaveClass(/is-drop-target/);
   await page.mouse.up();
-  await expect(page.locator('#feedback')).toContainText('Missed word added');
+  await expect(page.locator('#feedback')).toContainText('Word added to proposition');
   await expect(missed).toHaveAttribute('aria-label', /proposition 1/);
   await expect(page.locator('#assignment-summary')).toContainText('4/');
   await page.getByRole('button', { name: 'Undo last edit' }).click();
@@ -838,6 +849,187 @@ test('range selection and optional inspector do not require a step workflow', as
   await expect(page.locator('#word-details')).toContainText('No lexical annotations supplied');
   await page.getByRole('button', { name: 'Close inspector', exact: true }).click();
   await expect(page.locator('#context-drawer')).toBeHidden();
+});
+
+test('single, additive, and empty-proposition staging support rapid drafting', async ({ page }) => {
+  await createPracticeProject(page);
+  const words = page.locator('.canvas-word');
+  await words.nth(0).click();
+  await words.nth(0).click();
+  await expect(page.locator('#selection-count')).toHaveText('Select words or propositions on the canvas');
+  await words.nth(0).click();
+  await words.nth(1).click();
+  await expect(page.locator('#selection-count')).toHaveText('1 word selected');
+  await expect(words.nth(0)).toHaveAttribute('aria-pressed', 'false');
+  await words.nth(0).click({ modifiers: ['Control'] });
+  await expect(page.locator('#selection-count')).toHaveText('2 words selected');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Create proposition', exact: true }).click();
+  const proposition = page.locator('.canvas-block.proposition');
+  await expect(proposition).toHaveCount(1);
+  await expect(page.locator('.canvas-word[aria-label*="proposition 1"]')).toHaveCount(0);
+  const source = page.locator('.canvas-word[aria-label*="unassigned"]').first();
+  const from = await source.boundingBox();
+  const target = await proposition.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + 220, target.y + 85, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator('.canvas-word[aria-label*="proposition 1"]')).toHaveCount(1);
+});
+
+test('a nonadjacent source word can enter an arbitrary proposition', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 2);
+  const proposition = page.locator('.canvas-block.proposition');
+  const source = page.locator('.canvas-word[aria-label*="unassigned"]').nth(3);
+  const from = await source.boundingBox();
+  const target = await proposition.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + 720, target.y + 85, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.locator('.canvas-word[aria-label*="proposition 1"]')).toHaveCount(3);
+  await expect(page.locator('#feedback')).not.toHaveAttribute('data-error', 'true');
+});
+
+test('a word can cross directly between propositions and arrives unattached', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  await createProposition(page, 3, 6);
+  const initial = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  const tokenId = await initial.getAttribute('data-token-id');
+  const moved = page.locator(`.canvas-word[data-token-id="${tokenId}"]`);
+  await moved.focus();
+  await moved.press('s');
+  await expect(page.locator('.canvas-block.proposition').first().locator('.semantic-badge.role')).toHaveCount(1);
+  const from = await moved.boundingBox();
+  const destination = await page.locator('.canvas-block.proposition').nth(1).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(destination.x + 520, destination.y + destination.height - 12, { steps: 18 });
+  await page.mouse.up();
+  await expect(moved).toHaveAttribute('aria-label', /proposition 2/);
+  await expect(page.locator('#feedback')).toContainText('detached from its former analysis');
+  await expect(page.locator('.semantic-badge.role')).toHaveCount(0);
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
+});
+
+test('successive inline drops choose the nearest stationary governor and preserve order', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 3);
+  const words = page.locator('.canvas-word[aria-label*="proposition 1"]');
+  await words.nth(0).focus();
+  await words.nth(0).press('o');
+  const attach = async (dependent, governor) => {
+    const from = await dependent.boundingBox();
+    const to = await governor.boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + from.width / 2 + 4, to.y + from.height / 2 + 4, { steps: 12 });
+    await page.mouse.up();
+  };
+  await attach(words.nth(1), words.nth(0));
+  await attach(words.nth(2), words.nth(1));
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(2);
+  const columns = await Promise.all([0, 1, 2].map(async index => Number(await words.nth(index).getAttribute('data-column'))));
+  expect(columns[0]).toBeLessThan(columns[1]);
+  expect(columns[1]).toBeLessThan(columns[2]);
+});
+
+test('a removed phrase dependency does not hide its former governor from reattachment', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 3);
+  const initial = page.locator('.canvas-word[aria-label*="proposition 1"]');
+  const governorId = await initial.nth(0).getAttribute('data-token-id');
+  const dependentId = await initial.nth(1).getAttribute('data-token-id');
+  const governor = page.locator(`.canvas-word[data-token-id="${governorId}"]`);
+  const dependent = page.locator(`.canvas-word[data-token-id="${dependentId}"]`);
+  const attach = async () => {
+    const from = await dependent.boundingBox();
+    const to = await governor.boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + from.width / 2 + 3, to.y + from.height / 2 + 3, { steps: 12 });
+    await expect(page.locator('.semantic-snap-preview')).toContainText('Join phrase with');
+    await page.mouse.up();
+  };
+  await attach();
+  await dependent.dblclick();
+  await page.getByRole('button', { name: 'Remove dependency' }).click();
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
+  await attach();
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
+});
+
+test('one governor accepts parallel indented dependents with visible sibling branches', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  const words = page.locator('.canvas-word[aria-label*="proposition 1"]');
+  await words.nth(0).focus();
+  await words.nth(0).press('p');
+  await words.nth(1).focus();
+  await words.nth(1).press('d');
+  await words.nth(2).focus();
+  await words.nth(2).press('d');
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(2);
+  await expect(page.locator('.dependency-branch')).toHaveCount(2);
+  const first = { column: Number(await words.nth(1).getAttribute('data-column')), row: Number(await words.nth(1).getAttribute('data-row')) };
+  const second = { column: Number(await words.nth(2).getAttribute('data-column')), row: Number(await words.nth(2).getAttribute('data-row')) };
+  expect(second.column).toBe(first.column);
+  expect(second.row).toBeGreaterThan(first.row);
+});
+
+test('a clear predicate-slot drop wins over loose governor proximity below it', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 3);
+  const word = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  const predicate = page.locator('.canvas-block.proposition .semantic-drop-zone[data-semantic-role="predicate"]');
+  const from = await word.boundingBox();
+  const to = await predicate.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  // Put the moving word's top-left inside the slot while the original phrase remains nearby below.
+  await page.mouse.move(to.x + from.width / 2 + 12, to.y + from.height / 2 + 8, { steps: 12 });
+  await expect(page.locator('.semantic-snap-preview')).toHaveText('Assign predicate');
+  await page.mouse.up();
+  await expect(page.locator('#feedback')).toContainText('predicate grammatical function');
+  await expect(page.locator('.semantic-badge.role').filter({ hasText: 'predicate' })).toHaveCount(1);
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
+});
+
+test('selected words move as one visual block while attachments remain intact', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  const words = page.locator('.canvas-word[aria-label*="proposition 1"]');
+  for (let index = 0; index < 3; index += 1) await words.nth(index).click({ modifiers: ['Control'] });
+  const before = await Promise.all([0, 1, 2].map(async index => ({
+    column: Number(await words.nth(index).getAttribute('data-column')),
+    row: Number(await words.nth(index).getAttribute('data-row')),
+  })));
+  const box = await words.first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 72, box.y + box.height / 2 + 52, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator('#feedback')).toContainText('selected words moved as a block');
+  for (let index = 0; index < 3; index += 1) {
+    await expect(words.nth(index)).toHaveAttribute('data-column', String(before[index].column + 3));
+    await expect(words.nth(index)).toHaveAttribute('data-row', String(before[index].row + 1));
+  }
+});
+
+test('reusable-unit inventory stays collapsed during ordinary word inspection', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 2);
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').first().click();
+  await page.getByRole('checkbox', { name: 'Select proposition 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Assign role', exact: true }).click();
+  await page.locator('#role-type').selectOption('subject');
+  await page.getByRole('button', { name: 'Save grammatical role', exact: true }).click();
+  await page.locator('.canvas-word[aria-label*="proposition 1"]').first().dblclick();
+  await expect(page.locator('#constituent-library')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#constituent-list')).not.toBeVisible();
 });
 
 test('Hebrew uses RTL word flow on mobile and canvas scrolling stays inside its viewport', async ({ page }, testInfo) => {

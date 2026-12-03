@@ -1,7 +1,7 @@
 import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, addAnalysisGroup, addAnalysisRelation, applyAnalysisSemanticDrop,
   restoreAnalysisProject, removeAnalysisGroup } from '../docs/js/core/project.js';
 import { createPracticePassage } from '../docs/js/core/practice-passages.js';
-import { computeAnalysisCanvas, placeAnalysisCanvasWord, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
+import { computeAnalysisCanvas, placeAnalysisCanvasWord, moveAnalysisCanvasWords, moveAnalysisCanvasGroup, resetAnalysisCanvas, widenAnalysisCanvas,
   setAnalysisGroupCollapsed, setAnalysisDependencyPresentation } from '../docs/js/core/canvas-layout.js';
 
 const createProject = language => createAnalysisProject({ id: 'test', name: 'Grid', passage: createPracticePassage(language) });
@@ -88,13 +88,16 @@ test('inline phrase composition remains independent from its higher indented att
   expect(restoreAnalysisProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
 });
 
-test('dropping onto occupied cells clears collisions without overlap or duplicate tokens', () => {
+test('dropping onto occupied cells moves only the dragged word and never bumps stationary words', () => {
   const project = createProject();
   const model = computeAnalysisCanvas(project);
   const [first, second] = model.blocks[0].words;
   const moved = placeAnalysisCanvasWord(project, { tokenId: first.id, column: second.column, row: second.row });
   const next = computeAnalysisCanvas(moved);
-  expect(next.blocks[0].words.find(word => word.id === first.id).column).toBe(second.column);
+  const nextFirst = next.blocks[0].words.find(word => word.id === first.id);
+  const nextSecond = next.blocks[0].words.find(word => word.id === second.id);
+  expect(nextSecond).toMatchObject({ column: second.column, row: second.row });
+  expect(nextFirst).not.toMatchObject({ column: second.column, row: second.row });
   expect(next.blocks[0].words.map(word => word.id)).toEqual(wordIds(project));
   expectNoOverlaps(next);
 });
@@ -233,4 +236,17 @@ test('measured long words fit the grid and retain deterministic collision resolu
   expect(computeAnalysisCanvas(moved, options).blocks[0].words[0].column).toBe(0);
   expectNoOverlaps(computeAnalysisCanvas(moved, options));
   expect(computeAnalysisCanvas(moved, options)).toEqual(computeAnalysisCanvas(moved, options));
+});
+
+test('empty propositions render as drop targets and selected words move as one block', () => {
+  let project = createProject();
+  project = addAnalysisProposition(project, { id: 'empty', tokenIds: [] });
+  expect(computeAnalysisCanvas(project).blocks.find(item => item.id === 'empty')).toMatchObject({ kind: 'proposition', words: [] });
+  const ids = wordIds(project).slice(0, 3);
+  project = addAnalysisProposition(project, { id: 'filled', tokenIds: ids });
+  const before = computeAnalysisCanvas(project).blocks.find(item => item.id === 'filled').words;
+  const moved = moveAnalysisCanvasWords(project, { tokenIds: ids, columnDelta: 4, rowDelta: 2 });
+  const after = computeAnalysisCanvas(moved).blocks.find(item => item.id === 'filled').words;
+  expect(after.map((word, index) => [word.column - before[index].column, word.row - before[index].row]))
+    .toEqual([[4, 2], [4, 2], [4, 2]]);
 });

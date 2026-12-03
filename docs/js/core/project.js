@@ -175,7 +175,7 @@ export function restoreAnalysisProposal(project, { kind, tokenId, providerId, ve
   return { ...project, proposalReviews: reviews.filter(item => !matches(item)) };
 }
 
-/** Add a contiguous, unassigned token span without changing source order or text.
+/** Add an ordered, possibly discontinuous, unassigned token set without changing source order or text.
  * @param {AnalysisProject} project Current document.
  * @param {AnalysisProposition} input Explicit identity and source-order token IDs.
  * @returns {AnalysisProject}
@@ -185,12 +185,16 @@ export function addAnalysisProposition(project, { id, tokenIds }) {
   requireAnalysisCondition(Array.isArray(tokenIds), 'Provide an ordered token ID array.');
   const indices = tokenIds.map(tokenId => unit.tokens.findIndex(token => token.id === tokenId));
   requireAnalysisCondition(typeof id === 'string' && id.trim() && !analysisEntityIds(project).includes(id), 'Proposition ID must be unique.');
-  requireAnalysisCondition(indices?.length && indices.every((index, position) => index >= 0 && (!position || index === indices[position - 1] + 1)),
-    'Select consecutive tokens in source order.');
+  requireAnalysisCondition(indices.every((index, position) => index >= 0 && (!position || index > indices[position - 1])),
+    'Select distinct words in source order.');
   const assigned = new Set(project.propositions.flatMap(item => item.tokenIds));
   requireAnalysisCondition(tokenIds.every(tokenId => !assigned.has(tokenId)), 'Some selected words already belong to a proposition.');
   const propositions = [...project.propositions, { id, tokenIds: [...tokenIds] }]
-    .sort((a, b) => unit.tokens.findIndex(token => token.id === a.tokenIds[0]) - unit.tokens.findIndex(token => token.id === b.tokenIds[0]));
+    .sort((a, b) => {
+      const ai = a.tokenIds.length ? unit.tokens.findIndex(token => token.id === a.tokenIds[0]) : Number.MAX_SAFE_INTEGER;
+      const bi = b.tokenIds.length ? unit.tokens.findIndex(token => token.id === b.tokenIds[0]) : Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
   // Existing group endpoints must not silently absorb an inserted proposition.
   const next = { ...project, propositions };
   requireAnalysisCondition(project.groups.every(group => group.propositionIds.length === groupBounds(next, group).end - groupBounds(next, group).start + 1),
@@ -217,29 +221,58 @@ export function addAnalysisTokenToProposition(project, { propositionId, tokenId 
   const tokenIds = [...proposition.tokenIds, tokenId]
     .sort((a, b) => unit.tokens.findIndex(token => token.id === a) - unit.tokens.findIndex(token => token.id === b));
   const indices = tokenIds.map(id => unit.tokens.findIndex(token => token.id === id));
-  requireAnalysisCondition(indices.every((index, position) => !position || index === indices[position - 1] + 1),
-    'Drop an adjacent source word onto the proposition so its textual span remains consecutive.');
   const propositions = project.propositions.map(item => item.id === propositionId ? { ...item, tokenIds } : item)
-    .sort((a, b) => unit.tokens.findIndex(token => token.id === a.tokenIds[0]) - unit.tokens.findIndex(token => token.id === b.tokenIds[0]));
+    .sort((a, b) => {
+      const ai = a.tokenIds.length ? unit.tokens.findIndex(token => token.id === a.tokenIds[0]) : Number.MAX_SAFE_INTEGER;
+      const bi = b.tokenIds.length ? unit.tokens.findIndex(token => token.id === b.tokenIds[0]) : Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
   const next = { ...project, propositions };
   requireAnalysisCondition(project.groups.every(group => group.propositionIds.length === groupBounds(next, group).end - groupBounds(next, group).start + 1),
     'This drop would disrupt an existing proposition group.');
   return next;
 }
 
+/** Move one explicit source word between propositions as a fresh, unattached occurrence.
+ * Semantic assertions involving that word in its former proposition are discarded;
+ * proposition-level discourse relationships and annotations are retained.
+ */
+export function reassignAnalysisToken(project, { tokenId, fromPropositionId, toPropositionId }) {
+  requireAnalysisCondition(fromPropositionId !== toPropositionId, 'Choose a different target proposition.');
+  const unit = adaptAnalysisPassage(project.passage);
+  const source = project.propositions.find(item => item.id === fromPropositionId);
+  const target = project.propositions.find(item => item.id === toPropositionId);
+  requireAnalysisCondition(source?.tokenIds.includes(tokenId), 'Choose a word in the source proposition.');
+  requireAnalysisCondition(target, 'Choose a known target proposition.');
+  requireAnalysisCondition(!project.propositions.some(item => item.id !== fromPropositionId && item.tokenIds.includes(tokenId)),
+    'That word already belongs to another proposition.');
+  const affectedUnits = new Set((project.constituents ?? []).filter(item => item.tokenIds.includes(tokenId)).map(item => item.id));
+  const removedDependencyIds = new Set((project.dependencies ?? []).filter(item => item.propositionId === fromPropositionId
+    && (affectedUnits.has(item.modifierId) || affectedUnits.has(item.targetId))).map(item => item.id));
+  const tokenIds = [...target.tokenIds, tokenId]
+    .sort((a, b) => unit.tokens.findIndex(token => token.id === a) - unit.tokens.findIndex(token => token.id === b));
+  const dependencyModes = { ...(project.layout?.dependencyModes ?? {}) };
+  for (const id of removedDependencyIds) delete dependencyModes[id];
+  return { ...project,
+    propositions: project.propositions.map(item => item.id === fromPropositionId
+      ? { ...item, tokenIds: item.tokenIds.filter(id => id !== tokenId),
+        constituentRoles: (item.constituentRoles ?? []).filter(role => !affectedUnits.has(role.constituentId)),
+        anchors: (item.anchors ?? []).filter(anchor => anchor.tokenId !== tokenId) }
+      : item.id === toPropositionId ? { ...item, tokenIds } : item),
+    dependencies: (project.dependencies ?? []).filter(item => !removedDependencyIds.has(item.id)),
+    participialAnalyses: (project.participialAnalyses ?? []).filter(item => item.propositionId !== fromPropositionId
+      || !affectedUnits.has(item.constituentId)),
+    ...(project.layout ? { layout: { ...project.layout, dependencyModes } } : {}) };
+}
+
 /** Return one or more edge words from a proposition to unassigned source staging. */
 export function removeAnalysisTokensFromProposition(project, { propositionId, tokenIds }) {
-  const unit = adaptAnalysisPassage(project.passage);
   const proposition = project.propositions.find(item => item.id === propositionId);
   requireAnalysisCondition(proposition, 'Choose a known proposition.');
   requireAnalysisCondition(Array.isArray(tokenIds) && tokenIds.length > 0 && new Set(tokenIds).size === tokenIds.length,
     'Choose one or more distinct proposition words.');
   requireAnalysisCondition(tokenIds.every(id => proposition.tokenIds.includes(id)), 'Every returned word must belong to the proposition.');
   const remaining = proposition.tokenIds.filter(id => !tokenIds.includes(id));
-  requireAnalysisCondition(remaining.length > 0, 'Remove the proposition itself to return all of its words to source.');
-  const indices = remaining.map(id => unit.tokens.findIndex(token => token.id === id));
-  requireAnalysisCondition(indices.every((index, position) => !position || index === indices[position - 1] + 1),
-    'Return words from an edge of the proposition so its textual span remains consecutive.');
   const explicitRoles = (proposition.constituentRoles ?? []).filter(item => item.realization === 'explicit');
   requireAnalysisCondition(explicitRoles.every(role => {
     const constituent = project.constituents.find(item => item.id === role.constituentId);
@@ -506,12 +539,15 @@ export function applyAnalysisSemanticDrop(project, input) {
   requireAnalysisCondition(target.kind === 'dependency' && target.governorTokenId !== tokenId,
     'Choose a different word as the syntactic governor.');
   requireAnalysisCondition(proposition.tokenIds.includes(target.governorTokenId), 'Choose a governor inside the same proposition.');
-  let ensured = ensureTokenSyntacticUnit(project, tokenId, input.constituentId, true);
+  // A single-word drag means that word, even when an older composite constituent
+  // also contains it. Multiword dependency moves are represented by explicit
+  // multi-selection, not inferred from retained constituent records.
+  let ensured = ensureTokenSyntacticUnit(project, tokenId, input.constituentId);
   const dependentId = ensured.constituentId;
   ensured = ensureTokenSyntacticUnit(ensured.project, target.governorTokenId, input.governorConstituentId);
   const dependent = ensured.project.constituents.find(item => item.id === dependentId);
   requireAnalysisCondition(!dependent.tokenIds.includes(target.governorTokenId),
-    'Choose a governor outside the dependent phrase.');
+    'That candidate governor is already inside the moving phrase. Move the phrase as a selected block, or remove/revise its existing internal dependency before choosing one of its words as governor.');
   if ((ensured.project.dependencies ?? []).some(item => item.propositionId === propositionId
     && item.modifierId === dependentId && item.targetId === ensured.constituentId)) return ensured.project;
   let next = addAnalysisDependency(ensured.project, { id: input.dependencyId, propositionId, modifierId: dependentId,

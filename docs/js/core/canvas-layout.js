@@ -20,12 +20,25 @@ function presentationIds(project) {
 function collectCanvasBlocks(project, tokens) {
   const assigned = new Map(project.propositions.flatMap(proposition => proposition.tokenIds.map(id => [id, proposition])));
   const blocks = [];
+  const propositionBlocks = new Map();
   for (const token of tokens) {
     const proposition = assigned.get(token.id);
+    if (proposition) {
+      const existing = propositionBlocks.get(proposition.id);
+      if (existing) existing.tokens.push(token);
+      else {
+        const block = { id: proposition.id, kind: 'proposition', proposition, tokens: [token] };
+        propositionBlocks.set(proposition.id, block); blocks.push(block);
+      }
+      continue;
+    }
     const previous = blocks.at(-1);
-    const id = proposition?.id ?? (previous?.kind === 'source' ? previous.id : `source:${token.id}`);
+    const id = previous?.kind === 'source' ? previous.id : `source:${token.id}`;
     if (previous?.id === id) previous.tokens.push(token);
-    else blocks.push({ id, kind: proposition ? 'proposition' : 'source', proposition, tokens: [token] });
+    else blocks.push({ id, kind: 'source', proposition: null, tokens: [token] });
+  }
+  for (const proposition of project.propositions.filter(item => !item.tokenIds.length)) {
+    blocks.push({ id: proposition.id, kind: 'proposition', proposition, tokens: [] });
   }
   return blocks;
 }
@@ -84,9 +97,12 @@ function semanticWordPlacements(project, block, presentation, tokenWidths) {
       if (dependent && governorPoint) {
         const inline = presentation.dependencyModes[dependency.id] === 'inline';
         const governorToken = block.tokens.find(item => item.id === governorTokenId);
+        const siblingIndex = (project.dependencies ?? []).filter(item => item.propositionId === block.id
+          && item.targetId === dependency.targetId && presentation.dependencyModes[item.id] !== 'inline')
+          .findIndex(item => item.id === dependency.id);
         placeTokens(dependent.tokenIds, inline
           ? governorPoint.column + wordCellWidth(governorToken, presentation.columns, tokenWidths)
-          : governorPoint.column + 1, inline ? governorPoint.row : governorPoint.row + 1);
+          : governorPoint.column + 1, inline ? governorPoint.row : governorPoint.row + Math.max(1, siblingIndex + 1));
       }
     }
   }
@@ -192,7 +208,8 @@ export function computeAnalysisCanvas(project, { tokenWidths = {} } = {}) {
 }
 
 /** Place one word at a snapped grid cell in its current proposition/source run.
- * Other words move only when needed to clear a collision. Layout never reassigns words.
+ * Stationary words always retain their cells; only the dropped word may be nudged
+ * forward to clear a collision. Layout never reassigns words.
  * @param {object} project Current analysis.
  * @param {{tokenId:string,column:number,row:number}} input Requested local grid position.
  * @param {{tokenWidths?:object}} [options] Same widths used by the renderer.
@@ -205,14 +222,37 @@ export function placeAnalysisCanvasWord(project, { tokenId, column, row }, { tok
   if (!block) throw new Error('The moved word does not belong to this passage.');
   const token = block.tokens.find(item => item.id === tokenId);
   const width = wordCellWidth(token, canvas.presentation.columns, tokenWidths);
-  const reserved = { tokenId, column: Math.min(column, canvas.presentation.columns - width), row, width };
-  // Resolve from current geometry so default placements also remain stable during a move.
+  const requested = { tokenId, column: Math.min(column, canvas.presentation.columns - width), row, width };
+  const occupied = block.words.filter(word => word.id !== tokenId)
+    .map(word => ({ tokenId: word.id, column: word.column, row: word.row, width: word.width }));
+  const placed = findAvailableWordCell(requested, occupied, canvas.presentation.columns);
+  // Persist the current geometry before changing one word. A drop must never bump
+  // or reorder a word the user did not move.
   const words = { ...canvas.presentation.words,
-    ...Object.fromEntries(block.words.map(word => [word.id, { column: word.column, row: word.row }])) };
-  const placements = arrangeBlockWords(block, { ...canvas.presentation, words }, tokenWidths, reserved,
-    semanticWordPlacements(project, block, canvas.presentation, tokenWidths));
-  return { ...project, layout: { ...canvas.presentation, words: { ...words,
-    ...Object.fromEntries(placements.map(word => [word.id, { column: word.column, row: word.row }])) } } };
+    ...Object.fromEntries(block.words.map(word => [word.id, { column: word.column, row: word.row }])),
+    [tokenId]: { column: placed.column, row: placed.row } };
+  return { ...project, layout: { ...canvas.presentation, words } };
+}
+
+/** Move explicitly selected words as one visual block without changing their semantic attachments. */
+export function moveAnalysisCanvasWords(project, { tokenIds, columnDelta, rowDelta }, { tokenWidths = {} } = {}) {
+  if (!Array.isArray(tokenIds) || tokenIds.length < 2 || new Set(tokenIds).size !== tokenIds.length) {
+    throw new Error('Select at least two distinct words to move as a block.');
+  }
+  const canvas = computeAnalysisCanvas(project, { tokenWidths });
+  const containing = canvas.blocks.filter(block => tokenIds.every(id => block.words.some(word => word.id === id)));
+  if (containing.length !== 1) throw new Error('Selected block movement requires words in one proposition or source run.');
+  const selected = containing[0].words.filter(word => tokenIds.includes(word.id));
+  const minColumn = Math.min(...selected.map(word => word.column));
+  const maxColumn = Math.max(...selected.map(word => word.column + word.width));
+  const minRow = Math.min(...selected.map(word => word.row));
+  const maxRow = Math.max(...selected.map(word => word.row));
+  const dx = Math.max(-minColumn, Math.min(canvas.presentation.columns - maxColumn, columnDelta));
+  const dy = Math.max(-minRow, Math.min(MAX_CANVAS_ROW - maxRow, rowDelta));
+  const words = { ...canvas.presentation.words,
+    ...Object.fromEntries(containing[0].words.map(word => [word.id, { column: word.column, row: word.row }])),
+    ...Object.fromEntries(selected.map(word => [word.id, { column: word.column + dx, row: word.row + dy }])) };
+  return { ...project, layout: { ...canvas.presentation, words } };
 }
 
 /** Translate every word in a discourse group by one bounded grid delta.

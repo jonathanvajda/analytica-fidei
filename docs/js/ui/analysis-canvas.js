@@ -28,7 +28,7 @@ function positionElement(element, left, top, width) {
  */
 export function createAnalysisCanvasController({ root, viewport, sizer, onSelectWord, onInspectWord,
   onReuseWord,
-  onMoveWord, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup,
+  onMoveWord, onMoveWords, onMoveGroup, onToggleProposition, onToggleGroup, onRemoveProposition, onEditGroup, onRemoveGroup,
   onEditPropositionAnchor, onRemovePropositionAnchor,
   onOpenSlotMenu,
   onDetachConstituent, onEditDependency, onRemoveDependency, onEditNote, onRemoveNote,
@@ -88,7 +88,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     const roles = (proposition?.constituentRoles ?? []).filter(assertion => state.project.constituents
       .find(item => item.id === assertion.constituentId)?.tokenIds.includes(word.id)).map(item => item.role);
     const anchored = (proposition?.anchors ?? []).some(item => item.tokenId === word.id);
-    const button = el('button', { type: 'button', className: `token canvas-word${word.isRecovered ? ' recovered-word' : ''}${gloss ? ' has-gloss' : ''}${anchored ? ' is-proposition-anchor' : ''}${roles.length ? ' has-grammatical-function' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
+    const button = el('button', { type: 'button', className: `token canvas-word${word.isRecovered ? ' recovered-word' : ''}${word.isVerseStart ? ' is-verse-start' : ''}${gloss ? ' has-gloss' : ''}${anchored ? ' is-proposition-anchor' : ''}${roles.length ? ' has-grammatical-function' : ''}${wordLandmarks.map(item => ` landmark-${item.type}`).join('')}`,
       lang: word.language, dir: 'auto', 'data-token-id': word.id, 'data-column': word.column, 'data-row': word.row,
       ...(word.isRecovered ? { 'data-recovered': 'true', 'data-constituent-id': word.constituentId } : {}),
       ...(roles.length ? { 'data-grammatical-functions': roles.join(' ') } : {}),
@@ -108,7 +108,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     const elements = [positionElement(button, x, y, word.width * CELL - 4)];
     if (word.isVerseStart && word.reference?.verse) elements.push(positionElement(el('span', {
       className: 'verse-anchor', text: word.reference.verse, title: word.reference.display, 'aria-label': word.reference.display,
-    }), x + 2, y - 12));
+    }), x + 3, y + 2));
     return elements;
   }
 
@@ -236,6 +236,26 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
             model.gutter + left * CELL - 4, block.wordY - block.top + words[0].row * ROW - 4, (right - left) * CELL + 4));
         }
       }
+      const representativeWord = constituentId => {
+        const constituent = state.project.constituents.find(item => item.id === constituentId);
+        const explicit = block.words.find(word => constituent?.tokenIds.includes(word.id));
+        return explicit ?? block.words.find(word => word.isRecovered && word.constituentId === constituentId);
+      };
+      const indentedDependencies = (state.project.dependencies ?? []).filter(item => item.propositionId === block.id
+        && item.targetId && model.presentation.dependencyModes[item.id] !== 'inline');
+      const branches = indentedDependencies.map(dependency => {
+        const governor = representativeWord(dependency.targetId);
+        const dependent = representativeWord(dependency.modifierId);
+        if (!governor || !dependent) return null;
+        const governorX = model.gutter + governor.column * CELL + 8;
+        const governorY = block.wordY - block.top + governor.row * ROW + WORD_HEIGHT;
+        const dependentX = model.gutter + dependent.column * CELL - 5;
+        const dependentY = block.wordY - block.top + dependent.row * ROW + WORD_HEIGHT / 2;
+        return svgElement('path', { class: 'dependency-branch', 'data-dependency-id': dependency.id,
+          d: `M ${governorX} ${governorY} V ${dependentY} H ${dependentX}` });
+      }).filter(Boolean);
+      if (branches.length) wrapper.append(svgElement('svg', { class: 'dependency-tree', width: model.width,
+        height: block.bottom - block.top, 'aria-hidden': true }, branches));
     }
     if (block.kind === 'proposition' && !block.collapsedGroupId) {
       const zones = SEMANTIC_DROP_SLOTS.filter(slot => slot.column < model.presentation.columns).map(slot => {
@@ -377,7 +397,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (suppressClick) { suppressClick = false; return; }
     const button = event.target.closest('.canvas-word');
     if (button) button.dataset.recovered === 'true'
-      ? onReuseWord(button.dataset.tokenId, true) : onSelectWord(button.dataset.tokenId, event.shiftKey);
+      ? onReuseWord(button.dataset.tokenId, true) : onSelectWord(button.dataset.tokenId,
+        { range: event.shiftKey, multi: event.ctrlKey || event.metaKey });
   });
   root.addEventListener('dblclick', event => {
     const button = event.target.closest('.canvas-word');
@@ -429,8 +450,13 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         const governorId = state.project.constituents.find(item => item.id === predicate?.constituentId)?.tokenIds[0];
         const governor = block.words.find(item => item.id === governorId);
         if (governor && governor.id !== word.id) {
+          const siblingRows = (state.project.dependencies ?? []).filter(item => item.propositionId === block.id
+            && item.targetId === predicate.constituentId && model.presentation.dependencyModes[item.id] !== 'inline')
+            .flatMap(item => state.project.constituents.find(unit => unit.id === item.modifierId)?.tokenIds ?? [])
+            .map(id => block.words.find(candidate => candidate.id === id)?.row).filter(Number.isInteger);
+          const siblingRow = Math.max(governor.row + 1, ...siblingRows.map(row => row + 1));
           event.preventDefault();
-          onMoveWord(word.id, Math.min(model.presentation.columns - word.width, governor.column + 1), governor.row + 1,
+          onMoveWord(word.id, Math.min(model.presentation.columns - word.width, governor.column + 1), siblingRow,
             { kind: 'proposition', id: block.id,
               semantic: { kind: 'dependency', governorTokenId: governor.id, function: 'general', mode: 'indented' } });
         }
@@ -470,11 +496,15 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (!button || event.button !== 0) return;
     const rect = button.getBoundingClientRect();
     const { block, word } = locateWord(button.dataset.tokenId);
-    const phrase = (state.project.constituents ?? []).filter(item => item.tokenIds.length > 1 && item.tokenIds.includes(word.id))
-      .sort((a, b) => b.tokenIds.length - a.tokenIds.length)[0];
+    const selectedBlockWords = state.selectedTokens.has(word.id)
+      ? block.words.filter(item => state.selectedTokens.has(item.id)).map(item => item.id) : [];
     drag = { button, block, word, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
       grabX: (event.clientX - rect.left) / zoom, grabY: (event.clientY - rect.top) / zoom,
-      phraseTokenIds: phrase?.tokenIds ?? [word.id], active: false };
+      // A constituent is an analysis assertion, not an implicit drag selection. Moving
+      // a phrase requires explicit multi-selection so stale/composite units never hide
+      // one of their words as a possible governor after a dependency is removed.
+      phraseTokenIds: selectedBlockWords.length > 1 ? selectedBlockWords : [word.id],
+      blockSelection: selectedBlockWords.length > 1, active: false };
     button.setPointerCapture(event.pointerId);
   });
 
@@ -520,8 +550,10 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     const rect = root.getBoundingClientRect();
     const localY = (event.clientY - rect.top) / zoom;
     const hovered = model.blocks.find(block => !block.hidden && localY >= block.top && localY < block.bottom);
-    const crossingBoundary = hovered && hovered.kind !== drag.block.kind;
-    const targetBlock = crossingBoundary ? hovered : drag.block;
+    // Every block owns its vertical band. Proposition-to-proposition movement must
+    // not remain clamped to the originating proposition merely because both bands
+    // have the same kind.
+    const targetBlock = hovered ?? drag.block;
     if (drag.targetBlock?.id !== targetBlock.id) {
       root.querySelector('.canvas-block.is-drop-target')?.classList.remove('is-drop-target');
       if (targetBlock.id !== drag.block.id) {
@@ -536,36 +568,61 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     root.querySelectorAll('.is-phrase-drag-member').forEach(element => element.classList.remove('is-phrase-drag-member'));
     drag.semanticTarget = null;
     drag.semanticLabel?.remove(); drag.semanticLabel = null;
-    if (targetBlock.kind === 'proposition' && drag.block.kind === 'proposition' && targetBlock.id === drag.block.id) {
+    if (!drag.blockSelection && targetBlock.kind === 'proposition') {
       const slot = drag.row === 0 && SEMANTIC_DROP_SLOTS.find(item => drag.column >= item.column
         && drag.column < item.column + item.width && item.column < model.presentation.columns);
-      if (slot) {
+      const movingLeft = event.clientX - drag.grabX * zoom;
+      const movingTop = event.clientY - drag.grabY * zoom;
+      const dependencyTargetFor = word => state.project.constituents.find(item => item.tokenIds.length === 1
+        && item.tokenIds[0] === word.id)?.id;
+      const governors = targetBlock.words.filter(word => word.id !== drag.word.id && !drag.phraseTokenIds.includes(word.id))
+        .map(word => ({ word, bounds: root.querySelector(`.canvas-word[data-token-id="${CSS.escape(word.id)}"]`)?.getBoundingClientRect() }))
+        .map(item => ({ ...item,
+          distance: item.bounds ? Math.hypot(movingLeft - item.bounds.left, movingTop - item.bounds.top) : Number.POSITIVE_INFINITY,
+          direct: Boolean(item.bounds && movingLeft >= item.bounds.left - 8 && movingLeft <= item.bounds.right + 8
+            && movingTop >= item.bounds.top - 8 && movingTop <= item.bounds.bottom + 8),
+          sameRow: drag.row === item.word.row,
+          branch: (() => {
+            const targetId = dependencyTargetFor(item.word);
+            const siblingCount = targetId ? (state.project.dependencies ?? []).filter(dependency => dependency.propositionId === targetBlock.id
+              && dependency.targetId === targetId && model.presentation.dependencyModes[dependency.id] !== 'inline').length : 0;
+            return drag.column >= item.word.column && drag.column <= item.word.column + 2
+              && drag.row > item.word.row && drag.row <= item.word.row + siblingCount + 1;
+          })(),
+          beneath: drag.row === item.word.row + 1 && drag.column >= item.word.column - 1
+            && drag.column <= item.word.column + item.word.width + 2 }))
+        .filter(item => item.direct || item.branch || item.beneath || (!slot && item.distance <= 52))
+        .sort((a, b) => Number(b.direct) - Number(a.direct) || Number(b.branch) - Number(a.branch) || a.distance - b.distance);
+      // A clearly occupied labeled slot wins over loose/beneath proximity. Only a direct
+      // hit on another word overrides the slot and proposes a word-level dependency.
+      const governorCandidate = slot && !governors[0]?.direct ? null : governors[0];
+      const governor = governorCandidate?.word;
+      const inline = Boolean(governorCandidate && (governorCandidate.direct || governorCandidate.sameRow));
+      if (governor) {
+        drag.semanticTarget = { kind: 'dependency', governorTokenId: governor.id, function: 'general',
+          mode: inline ? 'inline' : 'indented' };
+        const sourceIndex = targetBlock.tokens.findIndex(item => item.id === drag.word.id);
+        const governorIndex = targetBlock.tokens.findIndex(item => item.id === governor.id);
+        drag.column = inline ? (sourceIndex > governorIndex
+          ? Math.min(model.presentation.columns - drag.word.width, governor.column + governor.width)
+          : Math.max(0, governor.column - drag.word.width))
+          : Math.min(model.presentation.columns - drag.word.width, governor.column + 1);
+        const governorId = dependencyTargetFor(governor);
+        const siblingRows = governorId ? (state.project.dependencies ?? []).filter(item => item.propositionId === targetBlock.id
+          && item.targetId === governorId && model.presentation.dependencyModes[item.id] !== 'inline')
+          .flatMap(item => state.project.constituents.find(unit => unit.id === item.modifierId)?.tokenIds ?? [])
+          .map(id => targetBlock.words.find(word => word.id === id)?.row).filter(Number.isInteger) : [];
+        drag.row = inline ? governor.row : Math.max(governor.row + 1, ...(siblingRows.map(row => row + 1)));
+        root.querySelector(`.canvas-word[data-token-id="${CSS.escape(governor.id)}"]`)?.classList.add('is-semantic-target');
+      } else if (slot) {
         drag.semanticTarget = slot.kind === 'anchor' ? { kind: 'anchor' } : { kind: 'role', role: slot.role };
-        drag.column = slot.column;
+        const occupants = targetBlock.words.filter(word => word.id !== drag.word.id && word.row === 0
+          && word.column >= slot.column && word.column < slot.column + slot.width);
+        drag.column = occupants.length
+          ? Math.min(model.presentation.columns - drag.word.width, Math.max(...occupants.map(word => word.column + word.width)))
+          : slot.column;
         root.querySelector(`.canvas-block[data-block-id="${CSS.escape(targetBlock.id)}"] .semantic-drop-zone[data-semantic-kind="${slot.kind}"]${slot.role ? `[data-semantic-role="${slot.role}"]` : ''}`)
           ?.classList.add('is-semantic-target');
-      } else {
-        let governor = targetBlock.words.find(word => {
-          if (word.id === drag.word.id || drag.column > word.column + word.width
-            || drag.column + drag.word.width < word.column - 1) return false;
-          const bounds = root.querySelector(`.canvas-word[data-token-id="${CSS.escape(word.id)}"]`)?.getBoundingClientRect();
-          return bounds && event.clientY >= bounds.top - 10 && event.clientY <= bounds.bottom + 10;
-        });
-        const inline = Boolean(governor);
-        governor ??= targetBlock.words.find(word => word.id !== drag.word.id && drag.row === word.row + 1
-          && drag.column >= word.column && drag.column <= word.column + word.width + 2);
-        if (governor) {
-          drag.semanticTarget = { kind: 'dependency', governorTokenId: governor.id, function: 'general',
-            mode: inline ? 'inline' : 'indented' };
-          const sourceIndex = targetBlock.tokens.findIndex(item => item.id === drag.word.id);
-          const governorIndex = targetBlock.tokens.findIndex(item => item.id === governor.id);
-          drag.column = inline ? (sourceIndex > governorIndex
-            ? Math.min(model.presentation.columns - drag.word.width, governor.column + governor.width)
-            : Math.max(0, governor.column - drag.word.width))
-            : Math.min(model.presentation.columns - drag.word.width, governor.column + 1);
-          drag.row = inline ? governor.row : governor.row + 1;
-          root.querySelector(`.canvas-word[data-token-id="${CSS.escape(governor.id)}"]`)?.classList.add('is-semantic-target');
-        }
       }
       if (drag.semanticTarget) {
         const label = drag.semanticTarget.kind === 'anchor' ? 'Anchor proposition cue'
@@ -593,7 +650,9 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     suppressClick = true;
     // Clear suppression after the pointer-generated click, including cancellation paths.
     setTimeout(() => { suppressClick = false; }, 0);
-    if (commit) onMoveWord(previous.word.id, previous.column, previous.row,
+    if (commit && previous.blockSelection) onMoveWords(previous.phraseTokenIds,
+      previous.column - previous.word.column, previous.row - previous.word.row);
+    else if (commit) onMoveWord(previous.word.id, previous.column, previous.row,
       previous.targetBlock ? { kind: previous.targetBlock.kind, id: previous.targetBlock.id,
         ...(previous.semanticTarget ? { semantic: previous.semanticTarget } : {}) } : null);
   }

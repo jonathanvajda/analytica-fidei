@@ -6,7 +6,7 @@ import { createAnalysisProject, adaptAnalysisPassage, addAnalysisProposition, ad
   addAnalysisRelationAnchor, removeAnalysisRelationAnchor,
   addAnalysisGroupAnchor, removeAnalysisGroupAnchor, removeAnalysisGroup,
   traceAnalysisArgument,
-  addAnalysisTokenToProposition, removeAnalysisPropositionAnchor, detachAnalysisConstituent,
+  addAnalysisTokenToProposition, reassignAnalysisToken, removeAnalysisPropositionAnchor, detachAnalysisConstituent,
   removeAnalysisTokensFromProposition, addAnalysisNote, updateAnalysisNote, removeAnalysisNote,
   updateAnalysisRelation, removeAnalysisRelation, addParticipialFunctionAnalysis,
   addRecoveredAnalysisElement, removeRecoveredAnalysisElement, applyRecoveredElementDrop, attachTokenToRecoveredGovernor,
@@ -40,14 +40,25 @@ test('commands detach source data and do not mutate the project', () => {
   expect(next.passage.text).toBe(original.passage.text);
 });
 
-test('assignment rejects unknown, repeated, disjoint, reversed, and already assigned tokens', () => {
+test('assignment accepts ordered discontinuity but rejects unknown, repeated, reversed, and already assigned tokens', () => {
   const project = fixture();
   const ids = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
-  for (const tokenIds of [[], ['missing'], [ids[0], ids[0]], [ids[0], ids[2]], [ids[1], ids[0]]]) {
+  for (const tokenIds of [['missing'], [ids[0], ids[0]], [ids[1], ids[0]]]) {
     expect(() => addAnalysisProposition(project, { id: 'p', tokenIds })).toThrow();
   }
+  expect(addAnalysisProposition(project, { id: 'discontinuous', tokenIds: [ids[0], ids[2]] }).propositions[0].tokenIds)
+    .toEqual([ids[0], ids[2]]);
   const assigned = addAnalysisProposition(project, { id: 'p', tokenIds: [ids[0]] });
   expect(() => addAnalysisProposition(assigned, { id: 'q', tokenIds: [ids[0]] })).toThrow(/already/);
+});
+
+test('an empty proposition can receive its first source word later', () => {
+  const project = fixture();
+  const token = adaptAnalysisPassage(project.passage).tokens[0];
+  const empty = addAnalysisProposition(project, { id: 'empty', tokenIds: [] });
+  expect(empty.propositions[0].tokenIds).toEqual([]);
+  expect(addAnalysisTokenToProposition(empty, { propositionId: 'empty', tokenId: token.id }).propositions[0].tokenIds)
+    .toEqual([token.id]);
 });
 
 test('propositions are restored in source order independently of creation order', () => {
@@ -58,32 +69,47 @@ test('propositions are restored in source order independently of creation order'
   expect(project.propositions.map(item => item.id)).toEqual(['first', 'last']);
 });
 
-test('an adjacent missed word can be added to a proposition without duplicating assignment', () => {
+test('any unassigned source word can be added to a proposition without duplicating assignment', () => {
   let project = fixture();
   const ids = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
   project = addAnalysisProposition(project, { id: 'p', tokenIds: [ids[1], ids[2]] });
   project = addAnalysisTokenToProposition(project, { propositionId: 'p', tokenId: ids[0] });
   project = addAnalysisTokenToProposition(project, { propositionId: 'p', tokenId: ids[3] });
   expect(project.propositions[0].tokenIds).toEqual(ids.slice(0, 4));
-  expect(() => addAnalysisTokenToProposition(project, { propositionId: 'p', tokenId: ids[5] })).toThrow(/adjacent/);
+  project = addAnalysisTokenToProposition(project, { propositionId: 'p', tokenId: ids[5] });
+  expect(project.propositions[0].tokenIds).toEqual([...ids.slice(0, 4), ids[5]]);
   expect(() => addAnalysisTokenToProposition(project, { propositionId: 'p', tokenId: ids[2] })).toThrow(/already/);
 });
 
-test('edge words can return to source without splitting or emptying a proposition', () => {
+test('reassigning a word between propositions clears its former semantic hooks', () => {
+  let project = withPropositions();
+  const tokenId = project.propositions[0].tokenIds[0];
+  project = addAnalysisConstituent(project, { id: 'moved-unit', tokenIds: [tokenId], label: 'moved' });
+  project = attachAnalysisConstituent(project, { propositionId: 'p0', constituentId: 'moved-unit', role: 'subject', realization: 'explicit' });
+  project = addAnalysisPropositionAnchor(project, { propositionId: 'p0', tokenId, function: 'continuation' });
+  project = reassignAnalysisToken(project, { tokenId, fromPropositionId: 'p0', toPropositionId: 'p1' });
+  expect(project.propositions.find(item => item.id === 'p0')).toMatchObject({ constituentRoles: [], anchors: [] });
+  expect(project.propositions.find(item => item.id === 'p0').tokenIds).not.toContain(tokenId);
+  expect(project.propositions.find(item => item.id === 'p1').tokenIds).toContain(tokenId);
+  expect(project.propositions.find(item => item.id === 'p1').constituentRoles ?? []).toEqual([]);
+});
+
+test('any unanchored words can return to source, including emptying a proposition', () => {
   let project = fixture();
   const ids = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
   project = addAnalysisProposition(project, { id: 'p', tokenIds: ids.slice(1, 5) });
   project = removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: [ids[1], ids[2]] });
   expect(project.propositions[0].tokenIds).toEqual(ids.slice(3, 5));
   expect(() => removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: [ids[3]] })).not.toThrow();
-  expect(() => removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: ids.slice(3, 5) })).toThrow(/proposition itself/);
+  expect(removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: ids.slice(3, 5) }).propositions[0].tokenIds).toEqual([]);
 });
 
-test('returning a middle word or an explicitly role-anchored word is rejected', () => {
+test('returning a middle word is allowed but an explicitly role-anchored word is rejected', () => {
   let project = fixture();
   const ids = adaptAnalysisPassage(project.passage).tokens.map(token => token.id);
   project = addAnalysisProposition(project, { id: 'p', tokenIds: ids.slice(0, 4) });
-  expect(() => removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: [ids[1]] })).toThrow(/edge/);
+  project = removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: [ids[1]] });
+  expect(project.propositions[0].tokenIds).toEqual([ids[0], ids[2], ids[3]]);
   project = addAnalysisConstituent(project, { id: 'verb', tokenIds: [ids[0]] });
   project = attachAnalysisConstituent(project, { propositionId: 'p', constituentId: 'verb', role: 'predicate', realization: 'explicit' });
   expect(() => removeAnalysisTokensFromProposition(project, { propositionId: 'p', tokenIds: [ids[0]] })).toThrow(/grammatical role/);

@@ -1,5 +1,5 @@
 import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, addAnalysisProposition,
-  removeAnalysisProposition, addAnalysisGroup, updateAnalysisGroup, removeAnalysisGroup, addAnalysisRelation, addAnalysisTokenToProposition,
+  removeAnalysisProposition, addAnalysisGroup, updateAnalysisGroup, removeAnalysisGroup, addAnalysisRelation, addAnalysisTokenToProposition, reassignAnalysisToken,
   DISCOURSE_RELATION_TYPES, ANALYSIS_NOTE_CATEGORIES, addAnalysisPropositionAnchor, updateAnalysisPropositionAnchor, removeAnalysisPropositionAnchor,
   addAnalysisGroupAnchor, removeAnalysisGroupAnchor,
   addAnalysisRelationAnchor, removeAnalysisRelationAnchor,
@@ -14,7 +14,7 @@ import { createAnalysisProject, restoreAnalysisProject, adaptAnalysisPassage, ad
   updateAnalysisRelation, removeAnalysisRelation, traceAnalysisArgument,
   rejectAnalysisProposal, restoreAnalysisProposal, importParsedAnalysisDataset, acceptParsedClauseProposal, acceptParsedConstituentProposal,
   rejectParsedAnalysisProposal, restoreParsedAnalysisProposal } from './core/project.js';
-import { placeAnalysisCanvasWord, moveAnalysisCanvasGroup, setAnalysisDependencyPresentation, resetAnalysisCanvas, widenAnalysisCanvas,
+import { placeAnalysisCanvasWord, moveAnalysisCanvasWords, moveAnalysisCanvasGroup, setAnalysisDependencyPresentation, resetAnalysisCanvas, widenAnalysisCanvas,
   setAnalysisGroupCollapsed } from './core/canvas-layout.js';
 import { createPracticePassage } from './core/practice-passages.js';
 import { openAnalysisRepository } from './adapters/project-storage.js';
@@ -202,9 +202,12 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     const current = recovered ? project.propositions.find(item => item.id === recovered.propositionId)
       : project.propositions.find(item => item.tokenIds.includes(tokenId));
     const reassigned = !recovered && target?.kind === 'proposition' && current?.id !== target.id;
+    const transferred = reassigned && Boolean(current);
     const returned = !recovered && target?.kind === 'source' && Boolean(current);
     let semanticProject = project;
-    if (reassigned) semanticProject = addAnalysisTokenToProposition(project, { propositionId: target.id, tokenId });
+    if (reassigned) semanticProject = current
+      ? reassignAnalysisToken(project, { tokenId, fromPropositionId: current.id, toPropositionId: target.id })
+      : addAnalysisTokenToProposition(project, { propositionId: target.id, tokenId });
     if (returned) semanticProject = removeAnalysisTokensFromProposition(project, { propositionId: current.id, tokenIds: [tokenId] });
     if (target?.semantic && recovered) {
       semanticProject = applyRecoveredElementDrop(semanticProject, { propositionId: target.id, movedId: tokenId,
@@ -226,13 +229,19 @@ const canvas = createAnalysisCanvasController({ root: $('#analysis-canvas'), vie
     await persistProject(placeAnalysisCanvasWord(semanticProject, { tokenId, column, row }, { tokenWidths: canvas.getWidths() }));
     canvas.focusWord(tokenId);
     if (target?.semantic?.kind === 'anchor') openPropositionAnchorEditor(target.id, tokenId);
-    report(target?.semantic?.kind === 'anchor' ? 'Proposition anchor created. Use the Inspector to classify or revise its cue function.'
-      : target?.semantic?.kind === 'role' ? `${target.semantic.role} grammatical function assigned by semantic drop.`
+    const assignmentPrefix = transferred ? 'Word moved to proposition; ' : reassigned ? 'Word added to proposition; ' : '';
+    report(target?.semantic?.kind === 'anchor' ? `${assignmentPrefix}proposition anchor created. Use the Inspector to classify or revise its cue function.`
+      : target?.semantic?.kind === 'role' ? `${assignmentPrefix}${target.semantic.role} grammatical function assigned by semantic drop.`
         : target?.semantic?.kind === 'dependency' ? (target.semantic.mode === 'inline'
-          ? 'Phrase extended without changing its existing higher attachment. Use the Inspector to classify the dependency.'
-          : 'Syntactic attachment created. Use the Inspector to classify its function.')
-          : reassigned ? 'Missed word added to the proposition and placed on its grid.' : returned
+          ? `${assignmentPrefix}phrase extended without changing its existing higher attachment. Use the Inspector to classify the dependency.`
+          : `${assignmentPrefix}syntactic attachment created. Use the Inspector to classify its function.`)
+          : transferred ? 'Word moved to the proposition, detached from its former analysis, and placed on its grid.'
+            : reassigned ? 'Missed word added to the proposition and placed on its grid.' : returned
       ? 'Word returned to unassigned source staging.' : 'Word placed on the grid. Source order and proposition membership are preserved.');
+  }),
+  onMoveWords: (tokenIds, columnDelta, rowDelta) => runUiOperation(async () => {
+    await persistProject(moveAnalysisCanvasWords(project, { tokenIds, columnDelta, rowDelta }, { tokenWidths: canvas.getWidths() }));
+    report(`${tokenIds.length} selected words moved as a block; their grammatical attachments were retained.`);
   }),
   onToggleProposition: (id, checked) => {
     if (checked) selectedPropositions.add(id); else selectedPropositions.delete(id);
@@ -372,6 +381,7 @@ function renderConstituentLibrary() {
   if (!project) return;
   const unit = activeUnit();
   $('#constituent-library').hidden = !project.constituents.length;
+  $('#constituent-count').textContent = `(${project.constituents.length})`;
   $('#constituent-list').replaceChildren(...project.constituents.map(constituent => {
     const sourceText = unit.tokens.filter(token => constituent.tokenIds.includes(token.id)).map(token => token.text).join(' ');
     const uses = project.propositions.flatMap(proposition => proposition.constituentRoles ?? [])
@@ -479,7 +489,7 @@ function updateCanvasActions() {
   if (selectedPropositions.size) selectionParts.push(`${selectedPropositions.size} ${selectedPropositions.size === 1 ? 'proposition' : 'propositions'}`);
   if (selectedGroups.size) selectionParts.push(`${selectedGroups.size} ${selectedGroups.size === 1 ? 'group' : 'groups'}`);
   $('#selection-count').textContent = selectionParts.length ? `${selectionParts.join(' · ')} selected` : 'Select words or propositions on the canvas';
-  $('#add-proposition').disabled = !selectedTokens.size;
+  $('#add-proposition').disabled = false;
   const selectedOwners = new Set([...selectedTokens].map(id => project.propositions.find(item => item.tokenIds.includes(id))?.id));
   $('#return-source').disabled = !selectedTokens.size || selectedOwners.size !== 1 || selectedOwners.has(undefined);
   $('#open-group').disabled = selectedPropositions.size < 2;
@@ -507,14 +517,18 @@ function updateCanvasActions() {
   $('#trace-argument').textContent = traceArgument ? 'Show focused relationship only' : 'Trace connected argument';
 }
 
-function selectCanvasWord(id, extend) {
-  if (extend && selectionAnchor) {
+function selectCanvasWord(id, { range = false, multi = false } = {}) {
+  if (range && selectionAnchor) {
     const ids = activeUnit().tokens.map(token => token.id);
     const bounds = [ids.indexOf(selectionAnchor), ids.indexOf(id)].sort((a, b) => a - b);
     selectedTokens = new Set(ids.slice(bounds[0], bounds[1] + 1));
-  } else {
+  } else if (multi) {
     if (selectedTokens.has(id)) selectedTokens.delete(id); else selectedTokens.add(id);
     selectionAnchor = id;
+  } else {
+    const deselectingOnlyWord = selectedTokens.size === 1 && selectedTokens.has(id);
+    selectedTokens = deselectingOnlyWord ? new Set() : new Set([id]);
+    selectionAnchor = deselectingOnlyWord ? null : id;
   }
   // Keep the word DOM stable so double-clicks, focus and touch targets remain intact.
   canvas.updateSelection(selectedTokens); updateCanvasActions(); canvas.focusWord(id);
@@ -648,7 +662,9 @@ $('#add-proposition').addEventListener('click', () => runUiOperation(async () =>
   const tokenIds = activeUnit().tokens.filter(token => selectedTokens.has(token.id)).map(token => token.id);
   const next = addAnalysisProposition(project, { id: crypto.randomUUID(), tokenIds });
   selectedTokens.clear();
-  await persistProject(next); report('Proposition created on the canvas. Drag its words to arrange the sentence flow.');
+  await persistProject(next); report(tokenIds.length
+    ? 'Proposition created from the selected source span.'
+    : 'Empty proposition created. Drag source words into it to draft the proposition.');
 }));
 $('#return-source').addEventListener('click', () => runUiOperation(async () => {
   const proposition = project.propositions.find(item => [...selectedTokens].every(id => item.tokenIds.includes(id)));
@@ -818,9 +834,22 @@ const SLOT_COMPATIBLE_ROLES = Object.freeze({
 
 function showWordContextMenu(id, isRecovered, point) {
   const menu = $('#word-context-menu');
+  const origin = !isRecovered ? project.propositions.find(item => item.tokenIds.includes(id)) : null;
   const action = el('button', { type: 'button', role: 'menuitem',
-    text: isRecovered ? 'Inspect implied occurrence' : 'Reuse as implied elsewhere' });
-  action.addEventListener('click', () => { menu.hidden = true; openRecoveredElementEditor(id, isRecovered); });
+    text: isRecovered ? 'Inspect implied occurrence' : origin ? 'Duplicate as implied here' : 'Create implied occurrenceâ€¦' });
+  action.addEventListener('click', () => {
+    menu.hidden = true;
+    if (isRecovered || !origin) { openRecoveredElementEditor(id, isRecovered); return; }
+    runUiOperation(async () => {
+      const token = activeUnit().tokens.find(item => item.id === id);
+      const recoveredId = crypto.randomUUID();
+      const next = addRecoveredAnalysisElement(project, { id: recoveredId, propositionId: origin.id,
+        sourceTokenId: id, label: token.text });
+      await persistProject(next);
+      canvas.focusWord(recoveredId);
+      report(`Created a draggable implied occurrence of â€œ${token.text}â€ in this proposition.`);
+    });
+  });
   const inspect = isRecovered ? [] : [(() => {
     const button = el('button', { type: 'button', role: 'menuitem', text: 'Inspect source word' });
     button.addEventListener('click', () => { menu.hidden = true; inspectCanvasWord(id); });
@@ -839,16 +868,14 @@ function selectedRecoveryUnit() {
 function configureRecoveryTargets() {
   const unit = selectedRecoveryUnit();
   const tokenIds = unit?.tokenIds ?? [recoverySourceTokenId];
-  const sourceProposition = project.propositions.find(item => tokenIds.every(id => item.tokenIds.includes(id)));
-  const targets = project.propositions.filter(item => item.id !== sourceProposition?.id
-    && !(project.recoveredElements ?? []).some(recovered => recovered.propositionId === item.id
+  const targets = project.propositions.filter(item => !(project.recoveredElements ?? []).some(recovered => recovered.propositionId === item.id
       && (unit ? recovered.constituentId === unit.id : recovered.sourceTokenId === recoverySourceTokenId)));
   $('#recovery-proposition').replaceChildren(...targets.map(item => el('option', { value: item.id,
     text: `P${project.propositions.findIndex(candidate => candidate.id === item.id) + 1}` })));
   $('#recovery-proposition').disabled = !targets.length;
   $('#recovery-form button[type="submit"]').disabled = !targets.length;
   const label = unit ? implicitUnitName(unit) : activeUnit().tokens.find(item => item.id === recoverySourceTokenId)?.text;
-  $('#recovery-source').textContent = `Recover “${label}” as implied in another proposition.`;
+  $('#recovery-source').textContent = `Create an implied occurrence of “${label}” in any proposition.`;
 }
 
 function openRecoveredElementEditor(id, isRecovered = false, point = null) {

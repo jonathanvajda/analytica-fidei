@@ -46,8 +46,8 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
-| UR-22 | P0 | Complete | Drag words to collision-free saved positions and undo/redo without changing identity. |
-| UR-23 | P0 | Complete | Create, rename, reuse, and safely delete ordered-token constituents. |
+| UR-22 | P0 | Complete | Drag words to collision-free saved positions and undo/redo without changing identity; ordinary click selects one word, Ctrl/Cmd-click toggles additional words, Shift-click selects a source-order range, and dragging a multi-selection moves it as one block while retaining attachments. |
+| UR-23 | P0 | Complete | Create, rename, reuse, and safely delete ordered-token constituents; keep the global nested-unit inventory collapsed during ordinary word inspection and expose it explicitly for project-level management. |
 | UR-24 | P0 | Complete | Assign/remove typed proposition roles for explicit or reused constituents. |
 | UR-25 | P0 | Complete | Create, edit, and remove modifier dependencies without dangling references. |
 | UR-26 | P1 | Complete | Assign/revise general, attributive, predicative, and substantive adjective functions. |
@@ -64,7 +64,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
-| UR-31 | P0 | Complete | Create, resize, and remove contiguous nonempty propositions with exact token accounting. |
+| UR-31 | P0 | Complete | Create an empty proposition as a visible drop target or create one from selected source words; drag any unassigned source word into an arbitrary proposition, permit explicitly ordered discontinuous coverage, resize/empty/remove it, and retain exact source-token accounting. |
 | UR-32 | P0 | Complete | Create, edit, reverse, and remove typed directed relationships. |
 | UR-33 | P0 | Complete | Offer stable defined cause, purpose, condition, concession, and extended relation types. |
 | UR-34 | P0 | Complete | Create, edit, persist, and remove coordination or directed subordination assertions between proposition-backed textual spans; retain independent discourse relationships and connective cues over the same endpoints. |
@@ -83,7 +83,7 @@ acceptance criterion and automated coverage where practical. Last reviewed: 2026
 | UR | Priority | Status | Draft completion acceptance criterion |
 |---|---:|---|---|
 | UR-39 | P0 | Complete | Zoom, fit, scroll, and widen while retaining saved positions. |
-| UR-40 | P0 | Complete | Headroom-preserving Anchor/Subject/Predicate/Object targets create editable assertions; horizontal snaps extend sparse phrase bubbles without replacing higher dependencies; beneath-and-offset snaps create editable, acyclic attachments; accepted semantics decorate the original words and derive layout; pointer and keyboard paths persist and use undo/redo. |
+| UR-40 | P0 | Complete | Headroom-preserving Anchor/Subject/Predicate/Object targets create editable assertions; inserting near an occupied slot or nested unit chooses the nearest compatible stationary governor and appends without silently severing its attachment; horizontal and beneath-offset snaps create editable acyclic phrase structure; accepted semantics decorate original words, persist, and use undo/redo. |
 | UR-41 | P0 | Complete | Collapse/reopen nested discourse groups while preserving propositions, tokens, relations, annotations, saved positions, persistence, and valid compacted layout. |
 | UR-42 | P0 | Complete | Move every word in a nested discourse group as one bounded grid translation by pointer or keyboard; preserve relative geometry, nesting, semantics, collapsed state, persistence, and undo/redo. |
 | UR-43 | P1 | Partial | Independently toggle all annotation/gloss layers; current gloss/landmark slices work. |
