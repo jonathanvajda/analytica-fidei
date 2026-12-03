@@ -254,8 +254,26 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         return svgElement('path', { class: 'dependency-branch', 'data-dependency-id': dependency.id,
           d: `M ${governorX} ${governorY} V ${dependentY} H ${dependentX}` });
       }).filter(Boolean);
-      if (branches.length) wrapper.append(svgElement('svg', { class: 'dependency-tree', width: model.width,
-        height: block.bottom - block.top, 'aria-hidden': true }, branches));
+      const inlineDependencies = (state.project.dependencies ?? []).filter(item => item.propositionId === block.id
+        && item.targetId && model.presentation.dependencyModes[item.id] === 'inline');
+      const inlineArrowId = `inline-dependency-arrow-${String(block.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+      const inlineBranches = inlineDependencies.map(dependency => {
+        const governor = representativeWord(dependency.targetId);
+        const dependent = representativeWord(dependency.modifierId);
+        if (!governor || !dependent || governor.row !== dependent.row) return null;
+        const governorX = model.gutter + (governor.column + governor.width / 2) * CELL;
+        const dependentX = model.gutter + (dependent.column + dependent.width / 2) * CELL;
+        const lineY = block.wordY - block.top + governor.row * ROW + WORD_HEIGHT + 4;
+        return svgElement('path', { class: 'inline-dependency-branch', 'data-dependency-id': dependency.id,
+          'marker-end': `url(#${inlineArrowId})`, d: `M ${governorX} ${lineY} H ${dependentX}` });
+      }).filter(Boolean);
+      if (branches.length || inlineBranches.length) {
+        const definitions = inlineBranches.length ? [svgElement('defs', {}, [svgElement('marker', {
+          id: inlineArrowId, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse',
+        }, [svgElement('path', { d: 'M 0 0 L 8 4 L 0 8 z', class: 'inline-dependency-arrow' })])])] : [];
+        wrapper.append(svgElement('svg', { class: 'dependency-tree', width: model.width,
+          height: block.bottom - block.top, 'aria-hidden': true }, [...definitions, ...branches, ...inlineBranches]));
+      }
     }
     if (block.kind === 'proposition' && !block.collapsedGroupId) {
       const zones = SEMANTIC_DROP_SLOTS.filter(slot => slot.column < model.presentation.columns).map(slot => {
@@ -573,6 +591,8 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         && drag.column < item.column + item.width && item.column < model.presentation.columns);
       const movingLeft = event.clientX - drag.grabX * zoom;
       const movingTop = event.clientY - drag.grabY * zoom;
+      const movingRight = movingLeft + drag.word.width * CELL * zoom;
+      const movingBottom = movingTop + WORD_HEIGHT * zoom;
       const dependencyTargetFor = word => state.project.constituents.find(item => item.tokenIds.length === 1
         && item.tokenIds[0] === word.id)?.id;
       const governors = targetBlock.words.filter(word => word.id !== drag.word.id && !drag.phraseTokenIds.includes(word.id))
@@ -581,6 +601,11 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
           distance: item.bounds ? Math.hypot(movingLeft - item.bounds.left, movingTop - item.bounds.top) : Number.POSITIVE_INFINITY,
           direct: Boolean(item.bounds && movingLeft >= item.bounds.left - 8 && movingLeft <= item.bounds.right + 8
             && movingTop >= item.bounds.top - 8 && movingTop <= item.bounds.bottom + 8),
+          adjacent: Boolean(item.bounds && movingBottom >= item.bounds.top && movingTop <= item.bounds.bottom
+            && (Math.abs(movingLeft - item.bounds.right) <= 14 || Math.abs(movingRight - item.bounds.left) <= 14)),
+          rowAligned: Boolean(item.bounds && Math.max(0,
+            Math.min(movingBottom, item.bounds.bottom) - Math.max(movingTop, item.bounds.top))
+            >= Math.min(WORD_HEIGHT * zoom, item.bounds.height) * 0.5),
           sameRow: drag.row === item.word.row,
           branch: (() => {
             const targetId = dependencyTargetFor(item.word);
@@ -591,18 +616,24 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
           })(),
           beneath: drag.row === item.word.row + 1 && drag.column >= item.word.column - 1
             && drag.column <= item.word.column + item.word.width + 2 }))
-        .filter(item => item.direct || item.branch || item.beneath || (!slot && item.distance <= 52))
-        .sort((a, b) => Number(b.direct) - Number(a.direct) || Number(b.branch) - Number(a.branch) || a.distance - b.distance);
+        .filter(item => item.direct || item.adjacent || item.branch || item.beneath || (!slot && item.distance <= 52))
+        .sort((a, b) => Number(b.direct) - Number(a.direct) || Number(b.adjacent) - Number(a.adjacent)
+          || Number(b.branch) - Number(a.branch) || a.distance - b.distance);
       // A clearly occupied labeled slot wins over loose/beneath proximity. Only a direct
       // hit on another word overrides the slot and proposes a word-level dependency.
-      const governorCandidate = slot && !governors[0]?.direct ? null : governors[0];
+      const governorCandidate = slot && !governors[0]?.direct && !governors[0]?.adjacent ? null : governors[0];
       const governor = governorCandidate?.word;
-      const inline = Boolean(governorCandidate && (governorCandidate.direct || governorCandidate.sameRow));
+      // Horizontal phrase joining requires substantial vertical overlap. Merely
+      // touching a word's lower edge is an indented attachment gesture.
+      const inline = Boolean(governorCandidate?.rowAligned
+        && (governorCandidate.direct || governorCandidate.adjacent || governorCandidate.sameRow));
       if (governor) {
         drag.semanticTarget = { kind: 'dependency', governorTokenId: governor.id, function: 'general',
           mode: inline ? 'inline' : 'indented' };
-        const sourceIndex = targetBlock.tokens.findIndex(item => item.id === drag.word.id);
-        const governorIndex = targetBlock.tokens.findIndex(item => item.id === governor.id);
+        // Use passage order even when the dragged word is entering from Source and
+        // is not yet present in targetBlock.tokens. Preview and committed order must agree.
+        const sourceIndex = model.unit.tokens.findIndex(item => item.id === (drag.word.sourceTokenId ?? drag.word.id));
+        const governorIndex = model.unit.tokens.findIndex(item => item.id === (governor.sourceTokenId ?? governor.id));
         drag.column = inline ? (sourceIndex > governorIndex
           ? Math.min(model.presentation.columns - drag.word.width, governor.column + governor.width)
           : Math.max(0, governor.column - drag.word.width))
@@ -627,7 +658,9 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       if (drag.semanticTarget) {
         const label = drag.semanticTarget.kind === 'anchor' ? 'Anchor proposition cue'
           : drag.semanticTarget.kind === 'role' ? `Assign ${drag.semanticTarget.role}`
-            : `${drag.semanticTarget.mode === 'inline' ? 'Join phrase with' : 'Attach beneath'} ${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text}`;
+            : drag.semanticTarget.mode === 'inline'
+              ? `${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text} governs ${drag.word.text}`
+              : `Attach ${drag.word.text} beneath ${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text}`;
         drag.semanticLabel = positionElement(el('div', { className: 'semantic-snap-preview', text: label }),
           model.gutter + drag.column * CELL, targetBlock.wordY + drag.row * ROW - 22);
         root.append(drag.semanticLabel);

@@ -364,7 +364,7 @@ test('semantic snap targets create anchors, clause functions, and syntactic hier
   await page.mouse.move(phraseMemberBox.x + phraseMemberBox.width / 2, phraseMemberBox.y + phraseMemberBox.height / 2);
   await page.mouse.down();
   await page.mouse.move(phraseHeadBox.x + phraseMemberBox.width / 2, phraseHeadBox.y + phraseMemberBox.height / 2, { steps: 8 });
-  await expect(page.locator('.semantic-snap-preview')).toContainText('Join phrase with');
+  await expect(page.locator('.semantic-snap-preview')).toContainText('governs');
   await page.mouse.up();
   await expect(page.locator('.phrase-bubble')).toHaveCount(1);
   await word(4).dblclick();
@@ -951,7 +951,7 @@ test('a removed phrase dependency does not hide its former governor from reattac
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(to.x + from.width / 2 + 3, to.y + from.height / 2 + 3, { steps: 12 });
-    await expect(page.locator('.semantic-snap-preview')).toContainText('Join phrase with');
+    await expect(page.locator('.semantic-snap-preview')).toContainText('governs');
     await page.mouse.up();
   };
   await attach();
@@ -960,6 +960,72 @@ test('a removed phrase dependency does not hide its former governor from reattac
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
   await attach();
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
+});
+
+test('an inline source-word drop previews canonical order and shows accepted direction', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 1);
+  const governor = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').first();
+  const governorText = (await governor.locator('.word-surface').textContent()).trim();
+  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
+  const from = await dependent.boundingBox();
+  const to = await governor.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + from.width / 2 + 3, to.y + from.height / 2 + 3, { steps: 12 });
+  await expect(page.locator('.semantic-snap-preview')).toHaveText(`${governorText} governs ${dependentText}`);
+  const previewColumn = Number(await page.locator('.grid-preview').evaluate(node => Number.parseFloat(node.style.left)));
+  const governorColumn = Number(await governor.evaluate(node => Number.parseFloat(node.style.left)));
+  expect(previewColumn).toBeGreaterThan(governorColumn);
+  await page.mouse.up();
+  await expect(page.locator('.inline-dependency-branch')).toHaveCount(1);
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
+});
+
+test('horizontal adjacency targets a word inside the subject slot instead of the broad slot', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 1);
+  const governor = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  await governor.focus();
+  await governor.press('s');
+  const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').first();
+  const governorText = (await governor.locator('.word-surface').textContent()).trim();
+  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
+  const from = await dependent.boundingBox();
+  const to = await governor.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width + from.width / 2 + 4, to.y + to.height / 2, { steps: 12 });
+  await expect(page.locator('.semantic-snap-preview')).toHaveText(`${governorText} governs ${dependentText}`);
+  await page.mouse.up();
+  await expect(page.locator('.semantic-badge.role').filter({ hasText: 'subject' })).toHaveCount(1);
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
+  await expect(page.locator('.inline-dependency-branch')).toHaveCount(1);
+});
+
+test('a drop below a noun creates an indented rather than inline dependency', async ({ page }) => {
+  await createPracticeProject(page, 'grc');
+  await createProposition(page, 0, 1);
+  const governor = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
+  await governor.focus();
+  await governor.press('s');
+  const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').nth(1);
+  const dependentId = await dependent.getAttribute('data-token-id');
+  const governorText = (await governor.locator('.word-surface').textContent()).trim();
+  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
+  const from = await dependent.boundingBox();
+  const to = await governor.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 24 + from.width / 2, to.y + to.height + from.height / 2 + 4, { steps: 12 });
+  await expect(page.locator('.semantic-snap-preview')).toHaveText(`Attach ${dependentText} beneath ${governorText}`);
+  await page.mouse.up();
+  const governorRow = Number(await governor.getAttribute('data-row'));
+  const moved = page.locator(`.canvas-word[data-token-id="${dependentId}"]`);
+  await expect.poll(async () => Number(await moved.getAttribute('data-row'))).toBeGreaterThan(governorRow);
+  await expect(page.locator('.dependency-branch')).toHaveCount(1);
+  await expect(page.locator('.inline-dependency-branch')).toHaveCount(0);
 });
 
 test('one governor accepts parallel indented dependents with visible sibling branches', async ({ page }) => {
