@@ -347,12 +347,12 @@ test('labeled semantic drops create anchors, grammatical functions, and acyclic 
     target: { kind: 'dependency', governorTokenId: predicate, mode: 'inline' }, constituentId: 'object-unit',
     governorConstituentId: 'predicate-unit', dependencyId: 'dependency', phraseConstituentId: 'predicate-phrase' });
   expect(project.dependencies).toContainEqual({ id: 'dependency', propositionId: 'p1', modifierId: 'object-unit',
-    targetId: 'predicate-unit', function: 'general' });
+    targetId: 'predicate-unit', function: 'general', provenance: { kind: 'canvas-drop' } });
   expect(project.propositions[1].constituentRoles).toBeUndefined();
-  expect(project.constituents.find(item => item.id === 'predicate-phrase').tokenIds).toEqual([predicate, object]);
+  expect(project.constituents.some(item => item.id === 'predicate-phrase')).toBe(false);
   project = applyAnalysisSemanticDrop(project, { propositionId: 'p1', tokenId: predicate,
     target: { kind: 'role', role: 'object' }, constituentId: 'unused-role-unit' });
-  expect(project.propositions[1].constituentRoles).toContainEqual({ constituentId: 'predicate-phrase',
+  expect(project.propositions[1].constituentRoles).toContainEqual({ constituentId: 'predicate-unit',
     role: 'object', realization: 'explicit' });
   expect(() => applyAnalysisSemanticDrop(project, { propositionId: 'p1', tokenId: predicate,
     target: { kind: 'dependency', governorTokenId: object }, constituentId: 'unused',

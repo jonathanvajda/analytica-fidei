@@ -188,11 +188,11 @@ A reused constituent is one canonical grammatical entity, not a copied source to
 
 For example, an explicitly supplied preposition may be recovered in several later propositions. Each recovered preposition is a visible draggable occurrence. A nominal phrase may snap to it as its governed complement, while the resulting prepositional phrase may separately attach to a predicate with an applicable modifier or complement function. Multiple recovered occurrences may refer to the same canonical preposition without claiming that its source token occurs more than once. A newly supplied element with no earlier textual anchor remains possible, but is explicitly distinguished by provenance from recovery of an existing word. Slot-local actions remain shortcuts into this general capability rather than defining separate subject-, predicate-, or object-only data models.
 
-**Semantic-snap acceptance criteria**: Drag an adjective beneath and slightly to the right of a nominal constituent. Before release, the candidate head and modifier slot are highlighted and the preview identifies the proposed attachment and available adjective function. Confirming the snap creates or updates the explicit dependency and its corresponding `IndentedUnder` layout constraint; cancelling leaves both semantics and layout unchanged. The same interaction can group several words into a phrase and then attach that phrase as a unit to a compatible predicate, nominal, or clause slot. Invalid targets explain why they are incompatible rather than merely refusing the drop.
+**Semantic-snap acceptance criteria**: Ordinary spatial placement changes presentation only. During a single-word drag, every eligible governor exposes a right-side inline-dependency handle and a lower indented-dependency handle. Only dropping on one of these visible handles creates a word-level dependency. Before release, the selected handle is highlighted and the preview states the modifier, governor, and layout mode. Confirming creates one explicit dependency with canvas-drop provenance and its corresponding layout treatment; cancelling leaves both semantics and layout unchanged. Multiword phrase membership requires explicit multi-selection and a phrase command rather than automatic composite-constituent creation.
 
-Spatial proximity alone is not an assertion. Free placement remains available for readability. Dropping into an explicitly labeled, unambiguous semantic target is confirmation; a proximity-based or ambiguous target produces a preview and compact choice before acceptance. Accepted dependencies remain inspectable and editable independently of coordinates. Moving a phrase preserves its internal membership and arrangement; moving a parent with attached children offers a coherent group move without destroying manual offsets. Visual belonging may use indentation, shared background or bracket, alignment, and compact slot markers rather than requiring a line for every dependency. UR-40 owns this cross-language baseline; UR-86 tracks later language-specific target vocabularies and compatibility rules rather than duplicating it.
+Spatial proximity alone is not an assertion. Free placement remains available for readability. Labeled clause-role slots and visible word attachment handles are the only canvas targets that create semantics. Accepted dependencies remain inspectable and editable independently of coordinates, always receive a visible connector, and are described in the Inspector as “modifier modifies governor” with provenance. Moving a word never invents, changes, or removes a dependency unless it is dropped on an explicit semantic target. UR-40 owns this cross-language baseline; UR-86 tracks later language-specific target vocabularies and compatibility rules rather than duplicating it.
 
-When a moving word approaches several nested governors, the preview chooses the compatible candidate whose rendered top-left position is nearest to the moving word and visibly identifies it before release. A stationary word's accepted governor/dependent relations are not replaced merely because another word enters the same role slot. Inserting into an occupied horizontal phrase appends at the applicable edge rather than taking over its first cell or reversing accepted word order. If a candidate governor is already inside the moving phrase, the UI identifies that fact and explains whether to move the selected phrase as a block or revise the existing internal dependency.
+The canvas does not choose among nearby governors. The user chooses the governor by dropping on that word's explicit handle. A stationary word's accepted relations are never replaced merely because another word enters the same role slot. A single-word drop never bumps or reorders stationary words. If the requested dependency would create a cycle or otherwise violate the analysis model, the UI explains the conflict without changing layout or semantics.
 
 ### 4.5 Proposition and discourse analysis
 
@@ -227,7 +227,7 @@ A connective cue may be inside a proposition’s textual span, adjacent to it, o
 | ID | User requirement | Technical capability | Priority |
 | :---: | :--- | :--- | :---: |
 | UR-39 | Zoom, pan, and fit the diagram to view | Viewport controller | P0 |
-| UR-40 | Create and reflect discourse anchors, clause roles, phrases, and modifier hierarchy by dropping words or phrases into labeled semantic snap targets | Semantic layout engine with an anchor lane, clause-role slots, dependency targets, and reversible layout constraints. An unambiguous drop inside a labeled slot takes precedence over loose proximity to words in a neighboring row; only a direct word hit proposes a word-level dependency. Dropping one word never bumps or reorders stationary words; only the dragged word may be nudged to avoid overlap. | P0 |
+| UR-40 | Create and reflect discourse anchors, clause roles, phrases, and modifier hierarchy by dropping words or phrases into labeled semantic snap targets | Semantic layout engine with an anchor lane, clause-role slots, explicit inline/indented attachment handles, visible dependency connectors, and reversible layout constraints. Spatial proximity never creates semantics. Dropping one word never bumps or reorders stationary words; only the dragged word may be nudged to avoid overlap. | P0 |
 | UR-41 | Collapse lengthy subordinate structures | Hierarchical constituent rendering | P0 |
 | UR-42 | Select and move grouped structures | Nested layout manipulation | P0 |
 | UR-43 | Show and hide annotations and glosses | Configurable rendering layers | P1 |
@@ -542,23 +542,22 @@ This will likely be the most specialized component of the whole application.
 
 The layout engine should not simply convert nodes and edges into a graph. It should understand the conventions of sentence-flow layout.
 
-### 7.1 Position represents a candidate relationship
+### 7.1 Explicit targets create relationships
 
-When dragging a constituent, the application identifies plausible semantic targets and displays snap guides.
+Position alone is presentation. When dragging a word, the application displays explicit role slots and attachment handles; it does not infer a relationship from proximity.
 
 ![A modifier positioned beneath its predicate with a proposed adverbial attachment](image-2.png)
 
 The sequence should be:
 
 1. The user starts dragging a constituent.
-2. Nearby compatible attachment targets receive subtle highlighting.
-3. The engine calculates valid candidate relationships from the syntactic model.
-4. The user moves over a snap location.
-5. A preview shows the prospective relationship.
-6. On release, the semantic relationship is created or updated.
-7. The diagram reflows around the resulting structure.
+2. Eligible governors expose separate inline and indented attachment handles.
+3. The user chooses a labeled clause-role slot or one governor handle.
+4. A preview states the exact prospective assertion.
+5. On release, that one semantic relationship is created.
+6. A connector and Inspector entry make the accepted assertion visible.
 
-If more than one relationship is plausible, the application should offer a compact choice rather than arbitrarily committing.
+Dropping anywhere else performs layout only. The application does not rank or choose nearby governors.
 
 Snap targets operate at more than one level:
 
@@ -567,7 +566,7 @@ Snap targets operate at more than one level:
 - **Phrase → predicate/clause slot**: propose subject, object, adjunct, predicate complement, or language-specific roles.
 - **Structure → structure**: move a parent and its accepted dependents as a coherent visual unit while retaining nested semantic identities.
 
-The default sentence-flow convention renders an accepted modifier beneath and modestly to the right of its head. The exact horizontal offset is a theme/layout token rather than semantic data. A shared indentation/alignment pattern, subtle containment treatment, and optional compact role/function marker provide visual feedback that units belong together. Explicit connector lines remain available for focus or accessibility but are not required in the normal compact view.
+The default sentence-flow convention renders an indented modifier beneath and modestly to the right of its head. The exact horizontal offset is a theme/layout token rather than semantic data. Every accepted dependency receives one restrained connector so identical-looking free placement cannot be mistaken for accepted analysis.
 
 During a drag, compatible slots display their expected role and candidate target; incompatible slots remain visibly distinct and expose a reason on focus or attempted drop. Keyboard operation offers the same target list and confirmation without requiring coordinate manipulation.
 
@@ -583,15 +582,15 @@ Below the anchor lane, the default proposition frame exposes distinct Subject, P
 
 #### 7.1.3 Phrase construction and government
 
-Semantic snap targets support nested government without duplicating tokens. A determiner may snap to a nominal head to create a determiner dependency, as in Greek `τὸν θεόν`. A preposition may govern that nominal constituent as its complement, producing the nested phrase `πρὸς [τὸν θεόν]`. The accepted structure records ordered constituent membership, governor/dependent identities, the dependency function, and a reversible layout constraint. Existing accepted or imported syntax uses the same constraints so the canvas reflects it rather than maintaining a second visual-only hierarchy.
+Explicit attachment handles support nested government without duplicating tokens. A nominal may be dropped on a determiner's inline handle to record that the determiner governs it, as in Greek `τὸν θεόν`. A nominal unit may likewise attach to a preposition, producing the nested analysis `πρὸς [τὸν θεόν]`. The accepted structure records governor/dependent identities, the dependency function, canvas-drop provenance, and a reversible layout treatment.
 
-Horizontal drops build or extend one phrase-level containment bubble over the original word objects. Adding a determiner or nominal to a prepositional phrase adds the applicable internal dependency and phrase membership; it does not replace the preposition or phrase's already accepted attachment to a predicate or other external governor. Internal phrase composition and higher syntactic attachment are independent assertions and layout constraints.
+An inline handle creates only the requested dependency; it does not silently create a composite constituent or infer phrase membership. Multiword phrases are created by explicit multi-selection and a separate phrase command. Internal phrase composition and higher syntactic attachment remain independent assertions.
 
-Dropping a phrase beneath and modestly to the right of a compatible head proposes that the phrase depends on that head—for example, a prepositional phrase modifying a predicate. The preview identifies both the candidate governor and dependency function. Release accepts a uniquely labeled target; ambiguity opens a compact choice. Free placement outside a recognized target remains non-semantic.
+Dropping on a governor's lower handle creates an indented dependency—for example, a prepositional unit modifying a predicate. The preview identifies modifier, governor, and layout mode. Free placement outside an explicit target remains non-semantic.
 
 #### 7.1.4 Sparse hierarchy feedback
 
-The normal sentence-flow view avoids drawing every dependency. Determiner-to-noun and preposition-to-complement structure uses horizontal alignment and at most one restrained containment bubble for the connected phrase, without a separate line or color layer for every internal edge. The canvas decorates the pre-existing source-word objects; it must not repeat explicit roles, dependencies, or anchors as a second row of colored badges above them. Implicit constituents may still require a compact visible marker because no source word is available to decorate. Major clause roles and phrase-level attachments use slot placement, indentation, restrained containment, or one non-overlapping accent. Focusing or inspecting a unit may temporarily reveal explicit governor/dependent lines and labels for accessibility and verification. The same relation must not receive several simultaneous visual encodings unless an accessibility setting requests them.
+The normal sentence-flow view draws one restrained connector for every accepted dependency. Inline dependencies use a compact directional line; indented dependencies use a tree-style branch. Free-positioned words have no connector. The canvas decorates the pre-existing source-word objects and must not repeat explicit roles, dependencies, or anchors as a second row of colored badges above them. Implicit constituents retain a compact visible marker because no source word is available to decorate.
 
 ### 7.2 Layout primitives
 

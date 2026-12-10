@@ -469,7 +469,7 @@ export function removeParticipialFunctionAnalysis(project, id) {
 }
 
 /** Assert what a modifier modifies and how an adjective functions in one proposition. */
-export function addAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction = 'general' }) {
+export function addAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction = 'general', provenance }) {
   requireAnalysisCondition(typeof id === 'string' && id.trim() && !analysisEntityIds(project).includes(id), 'Dependency ID must be unique.');
   requireAnalysisCondition(project.propositions.some(item => item.id === propositionId), 'Choose a known proposition.');
   requireAnalysisCondition(MODIFIER_FUNCTIONS.some(item => item.id === modifierFunction), 'Choose a supported modifier function.');
@@ -505,7 +505,8 @@ export function addAnalysisDependency(project, { id, propositionId, modifierId, 
     requireAnalysisCondition(!reaches(targetId, modifierId), 'A syntactic dependency cannot create a cycle.');
   }
   return { ...project, dependencies: [...(project.dependencies ?? []),
-    { id, propositionId, modifierId, ...(targetId ? { targetId } : {}), function: modifierFunction }] };
+    { id, propositionId, modifierId, ...(targetId ? { targetId } : {}), function: modifierFunction,
+      ...(provenance?.kind ? { provenance: { kind: provenance.kind } } : {}) }] };
 }
 
 function ensureTokenSyntacticUnit(project, tokenId, id, preferContaining = false) {
@@ -551,18 +552,7 @@ export function applyAnalysisSemanticDrop(project, input) {
   if ((ensured.project.dependencies ?? []).some(item => item.propositionId === propositionId
     && item.modifierId === dependentId && item.targetId === ensured.constituentId)) return ensured.project;
   let next = addAnalysisDependency(ensured.project, { id: input.dependencyId, propositionId, modifierId: dependentId,
-    targetId: ensured.constituentId, function: target.function ?? 'general' });
-  if (target.mode === 'inline') {
-    const governor = next.constituents.find(item => item.id === ensured.constituentId);
-    const unit = adaptAnalysisPassage(next.passage);
-    const phraseTokenIds = [...new Set([...dependent.tokenIds, ...governor.tokenIds])]
-      .sort((a, b) => unit.tokens.findIndex(token => token.id === a) - unit.tokens.findIndex(token => token.id === b));
-    if (!next.constituents.some(item => item.tokenIds.length === phraseTokenIds.length
-      && item.tokenIds.every((id, index) => id === phraseTokenIds[index]))) {
-      const label = unit.tokens.filter(token => phraseTokenIds.includes(token.id)).map(token => token.text).join(' ');
-      next = addAnalysisConstituent(next, { id: input.phraseConstituentId, tokenIds: phraseTokenIds, label });
-    }
-  }
+    targetId: ensured.constituentId, function: target.function ?? 'general', provenance: { kind: 'canvas-drop' } });
   return next;
 }
 
@@ -583,7 +573,7 @@ export function applyRecoveredElementDrop(project, { propositionId, movedId, tar
   if ((next.dependencies ?? []).some(item => item.propositionId === propositionId
     && item.modifierId === recovered.constituentId && item.targetId === governorId)) return next;
   return addAnalysisDependency(next, { id: dependencyId, propositionId, modifierId: recovered.constituentId,
-    targetId: governorId, function: target.function ?? 'general' });
+    targetId: governorId, function: target.function ?? 'general', provenance: { kind: 'canvas-drop' } });
 }
 
 /** Attach a source word to a recovered governor without duplicating either source token. */
@@ -592,13 +582,15 @@ export function attachTokenToRecoveredGovernor(project, { propositionId, tokenId
   requireAnalysisCondition(recovered, 'Choose a recovered governor in this proposition.');
   const ensured = ensureTokenSyntacticUnit(project, tokenId, constituentId, true);
   return addAnalysisDependency(ensured.project, { id: dependencyId, propositionId, modifierId: ensured.constituentId,
-    targetId: recovered.constituentId, function: dependencyFunction });
+    targetId: recovered.constituentId, function: dependencyFunction, provenance: { kind: 'canvas-drop' } });
 }
 
 export function updateAnalysisDependency(project, { id, propositionId, modifierId, targetId, function: modifierFunction }) {
   requireAnalysisCondition((project.dependencies ?? []).some(item => item.id === id), 'Choose a known grammatical dependency.');
+  const previous = project.dependencies.find(item => item.id === id);
   const without = { ...project, dependencies: project.dependencies.filter(item => item.id !== id) };
-  const revised = addAnalysisDependency(without, { id, propositionId, modifierId, targetId, function: modifierFunction }).dependencies.at(-1);
+  const revised = addAnalysisDependency(without, { id, propositionId, modifierId, targetId, function: modifierFunction,
+    provenance: previous.provenance }).dependencies.at(-1);
   return { ...project, dependencies: project.dependencies.map(item => item.id === id ? revised : item) };
 }
 

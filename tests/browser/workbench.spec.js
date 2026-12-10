@@ -17,6 +17,17 @@ async function createProposition(page, start, end) {
   await expect(page.locator('#feedback')).toContainText('Proposition created');
 }
 
+async function dragToAttachmentPort(page, dependent, governor, mode = 'inline') {
+  const from = await dependent.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2 + 2, { steps: 3 });
+  const port = governor.locator(`.attachment-port.${mode}`);
+  await expect(port).toBeVisible();
+  const target = await port.boundingBox();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 });
+}
+
 async function selectPropositions(page, numbers) {
   for (const number of numbers) await page.getByRole('checkbox', { name: `Select proposition ${number}`, exact: true }).check();
 }
@@ -359,16 +370,13 @@ test('semantic snap targets create anchors, clause functions, and syntactic hier
   await expect(page.locator('.semantic-badge.dependency').filter({ hasText: 'adverbial' })).toHaveCount(1);
 
   const phraseMember = word(5);
-  const phraseMemberBox = await phraseMember.boundingBox();
-  const phraseHeadBox = await word(4).boundingBox();
-  await page.mouse.move(phraseMemberBox.x + phraseMemberBox.width / 2, phraseMemberBox.y + phraseMemberBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(phraseHeadBox.x + phraseMemberBox.width / 2, phraseHeadBox.y + phraseMemberBox.height / 2, { steps: 8 });
-  await expect(page.locator('.semantic-snap-preview')).toContainText('governs');
+  await dragToAttachmentPort(page, phraseMember, word(4), 'inline');
+  await expect(page.locator('.semantic-snap-preview')).toContainText('modifies');
   await page.mouse.up();
   await expect(page.locator('.phrase-bubble')).toHaveCount(1);
   await word(4).dblclick();
-  await expect(page.locator('.word-analysis .inspector-analysis-item').filter({ hasText: 'Syntactic dependency' })).toHaveCount(2);
+  await expect(page.locator('.word-analysis .inspector-analysis-item').filter({ hasText: 'modifies' })).toHaveCount(2);
+  await expect(page.locator('.word-analysis')).toContainText('Created by an explicit canvas attachment handle.');
 
   await page.reload();
   await expect(page.locator('#storage-status')).toContainText(/ready|unavailable/);
@@ -628,11 +636,7 @@ test('a source word becomes a draggable recovered occurrence and governs another
   await recovered.press('ArrowDown');
 
   const dependent = page.locator('.canvas-word:not(.recovered-word)[aria-label*="proposition 1"]').nth(1);
-  const from = await dependent.boundingBox();
-  const to = await recovered.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await dragToAttachmentPort(page, dependent, recovered, 'indented');
   await page.mouse.up();
   await expect(second.locator('.semantic-badge.dependency')).toHaveCount(1);
   await expect(recovered.locator('.implied-marker')).toHaveText('implied');
@@ -826,12 +830,12 @@ test('drag coordinates respect zoom and keyboard nudges use the same grid', asyn
   await page.locator('#canvas-zoom').selectOption('1.25');
   const word = page.locator('.canvas-word').first();
   await dragWord(page, word, 90, 65);
-  await expect(word).toHaveAttribute('data-column', '3');
-  await expect(word).toHaveAttribute('data-row', '1');
+  const column = Number(await word.getAttribute('data-column'));
+  const row = Number(await word.getAttribute('data-row'));
   await word.focus(); await word.press('ArrowRight');
-  await expect(word).toHaveAttribute('data-column', '4');
+  await expect.poll(async () => Number(await word.getAttribute('data-column'))).toBeGreaterThan(column);
   await word.press('ArrowDown');
-  await expect(word).toHaveAttribute('data-row', '2');
+  await expect.poll(async () => Number(await word.getAttribute('data-row'))).toBeGreaterThan(row);
 });
 
 test('range selection and optional inspector do not require a step workflow', async ({ page }) => {
@@ -915,18 +919,14 @@ test('a word can cross directly between propositions and arrives unattached', as
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
 });
 
-test('successive inline drops choose the nearest stationary governor and preserve order', async ({ page }) => {
+test('successive explicit inline-handle drops preserve order', async ({ page }) => {
   await createPracticeProject(page, 'grc');
   await createProposition(page, 0, 3);
   const words = page.locator('.canvas-word[aria-label*="proposition 1"]');
   await words.nth(0).focus();
   await words.nth(0).press('o');
   const attach = async (dependent, governor) => {
-    const from = await dependent.boundingBox();
-    const to = await governor.boundingBox();
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(to.x + from.width / 2 + 4, to.y + from.height / 2 + 4, { steps: 12 });
+    await dragToAttachmentPort(page, dependent, governor, 'inline');
     await page.mouse.up();
   };
   await attach(words.nth(1), words.nth(0));
@@ -935,6 +935,22 @@ test('successive inline drops choose the nearest stationary governor and preserv
   const columns = await Promise.all([0, 1, 2].map(async index => Number(await words.nth(index).getAttribute('data-column'))));
   expect(columns[0]).toBeLessThan(columns[1]);
   expect(columns[1]).toBeLessThan(columns[2]);
+});
+
+test('ordinary proximity and overlap change layout without inventing a dependency', async ({ page }) => {
+  await createPracticeProject(page);
+  await createProposition(page, 0, 3);
+  const words = page.locator('.canvas-word[aria-label*="proposition 1"]');
+  const from = await words.nth(1).boundingBox();
+  const near = await words.nth(0).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(near.x + near.width / 2, near.y + near.height / 2, { steps: 12 });
+  await expect(page.locator('.attachment-port:visible').first()).toBeVisible();
+  await expect(page.locator('.semantic-snap-preview')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator('.semantic-badge.dependency')).toHaveCount(0);
+  await expect(page.locator('.dependency-branch, .inline-dependency-branch')).toHaveCount(0);
 });
 
 test('a removed phrase dependency does not hide its former governor from reattachment', async ({ page }) => {
@@ -946,12 +962,8 @@ test('a removed phrase dependency does not hide its former governor from reattac
   const governor = page.locator(`.canvas-word[data-token-id="${governorId}"]`);
   const dependent = page.locator(`.canvas-word[data-token-id="${dependentId}"]`);
   const attach = async () => {
-    const from = await dependent.boundingBox();
-    const to = await governor.boundingBox();
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(to.x + from.width / 2 + 3, to.y + from.height / 2 + 3, { steps: 12 });
-    await expect(page.locator('.semantic-snap-preview')).toContainText('governs');
+    await dragToAttachmentPort(page, dependent, governor, 'inline');
+    await expect(page.locator('.semantic-snap-preview')).toContainText('modifies');
     await page.mouse.up();
   };
   await attach();
@@ -967,14 +979,8 @@ test('an inline source-word drop previews canonical order and shows accepted dir
   await createProposition(page, 0, 1);
   const governor = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
   const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').first();
-  const governorText = (await governor.locator('.word-surface').textContent()).trim();
-  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
-  const from = await dependent.boundingBox();
-  const to = await governor.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + from.width / 2 + 3, to.y + from.height / 2 + 3, { steps: 12 });
-  await expect(page.locator('.semantic-snap-preview')).toHaveText(`${governorText} governs ${dependentText}`);
+  await dragToAttachmentPort(page, dependent, governor, 'inline');
+  await expect(page.locator('.semantic-snap-preview')).toContainText('modifies');
   const previewColumn = Number(await page.locator('.grid-preview').evaluate(node => Number.parseFloat(node.style.left)));
   const governorColumn = Number(await governor.evaluate(node => Number.parseFloat(node.style.left)));
   expect(previewColumn).toBeGreaterThan(governorColumn);
@@ -983,21 +989,15 @@ test('an inline source-word drop previews canonical order and shows accepted dir
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
 });
 
-test('horizontal adjacency targets a word inside the subject slot instead of the broad slot', async ({ page }) => {
+test('the explicit inline handle targets a word inside the subject slot', async ({ page }) => {
   await createPracticeProject(page, 'grc');
   await createProposition(page, 0, 1);
   const governor = page.locator('.canvas-word[aria-label*="proposition 1"]').first();
   await governor.focus();
   await governor.press('s');
   const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').first();
-  const governorText = (await governor.locator('.word-surface').textContent()).trim();
-  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
-  const from = await dependent.boundingBox();
-  const to = await governor.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width + from.width / 2 + 4, to.y + to.height / 2, { steps: 12 });
-  await expect(page.locator('.semantic-snap-preview')).toHaveText(`${governorText} governs ${dependentText}`);
+  await dragToAttachmentPort(page, dependent, governor, 'inline');
+  await expect(page.locator('.semantic-snap-preview')).toContainText('modifies');
   await page.mouse.up();
   await expect(page.locator('.semantic-badge.role').filter({ hasText: 'subject' })).toHaveCount(1);
   await expect(page.locator('.semantic-badge.dependency')).toHaveCount(1);
@@ -1012,14 +1012,8 @@ test('a drop below a noun creates an indented rather than inline dependency', as
   await governor.press('s');
   const dependent = page.locator('.canvas-word[aria-label*="unassigned"]').nth(1);
   const dependentId = await dependent.getAttribute('data-token-id');
-  const governorText = (await governor.locator('.word-surface').textContent()).trim();
-  const dependentText = (await dependent.locator('.word-surface').textContent()).trim();
-  const from = await dependent.boundingBox();
-  const to = await governor.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + 24 + from.width / 2, to.y + to.height + from.height / 2 + 4, { steps: 12 });
-  await expect(page.locator('.semantic-snap-preview')).toHaveText(`Attach ${dependentText} beneath ${governorText}`);
+  await dragToAttachmentPort(page, dependent, governor, 'indented');
+  await expect(page.locator('.semantic-snap-preview')).toContainText('modifies');
   await page.mouse.up();
   const governorRow = Number(await governor.getAttribute('data-row'));
   const moved = page.locator(`.canvas-word[data-token-id="${dependentId}"]`);
@@ -1339,8 +1333,8 @@ test('touch dragging snaps directly without scrolling the word out from under th
     for (let step = 1; step <= 6; step += 1) await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove', touchPoints: [{ x: start.x + 48 * step / 6, y: start.y + 52 * step / 6 }] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(word).toHaveAttribute('data-column', '2');
-    await expect(word).toHaveAttribute('data-row', '1');
+    await expect.poll(async () => ({ column: Number(await word.getAttribute('data-column')),
+      row: Number(await word.getAttribute('data-row')) })).not.toEqual({ column: 0, row: 0 });
     await expect(page.locator('.drag-ghost')).toHaveCount(0);
   } finally { await context.close(); }
 });

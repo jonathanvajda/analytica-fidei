@@ -570,6 +570,10 @@ function inspectCanvasWord(id) {
   }
   for (const dependency of (project.dependencies ?? []).filter(item => item.propositionId === proposition?.id
     && (syntacticUnitIds.has(item.modifierId) || syntacticUnitIds.has(item.targetId)))) {
+    const unitName = constituentId => {
+      const unit = project.constituents.find(item => item.id === constituentId);
+      return unit?.label || activeUnit().tokens.filter(token => unit?.tokenIds.includes(token.id)).map(token => token.text).join(' ') || 'unnamed unit';
+    };
     const edit = el('button', { type: 'button', className: 'quiet', text: 'Edit dependency' });
     edit.addEventListener('click', () => openDependencyEditor(dependency.id));
     const remove = el('button', { type: 'button', className: 'quiet danger', text: 'Remove dependency' });
@@ -577,7 +581,9 @@ function inspectCanvasWord(id) {
       await persistProject(removeAnalysisDependency(project, dependency.id)); inspectCanvasWord(id); report('Syntactic dependency removed.');
     }));
     analysisItems.push(el('div', { className: 'inspector-analysis-item' }, [
-      el('p', { text: `Syntactic dependency · ${dependency.function}` }), edit, remove,
+      el('p', { text: `${unitName(dependency.modifierId)} modifies ${unitName(dependency.targetId)} · ${dependency.function}` }),
+      el('p', { className: 'small subtle', text: dependency.provenance?.kind === 'canvas-drop'
+        ? 'Created by an explicit canvas attachment handle.' : 'Created in the analysis form.' }), edit, remove,
     ]));
   }
   const annotationElement = item => {

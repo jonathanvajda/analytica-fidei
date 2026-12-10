@@ -96,6 +96,10 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       'aria-label': `${word.text} · ${block.kind === 'source' ? 'unassigned' : `proposition ${state.project.propositions.findIndex(item => item.id === block.id) + 1}`} · column ${word.column + 1}, row ${word.row + 1}${landmarkNames.length ? ` · ${landmarkNames.join(', ')}` : ''}`,
       title: 'Drag to place · Arrow keys to nudge · A/S/P/O selects anchor/subject/predicate/object · D attaches beneath the predicate · Alt+Left/Right joins an adjacent phrase · Double-click for details' });
     button.append(el('span', { className: 'word-surface', text: displayTokenText(word) }),
+      el('span', { className: 'attachment-port inline', 'data-attachment-mode': 'inline',
+        title: `Attach another word inline to ${word.text}`, 'aria-hidden': 'true' }),
+      el('span', { className: 'attachment-port indented', 'data-attachment-mode': 'indented',
+        title: `Attach another word beneath ${word.text}`, 'aria-hidden': 'true' }),
       ...(word.isRecovered ? [el('span', { className: 'implied-marker', text: 'implied' })] : []),
       ...(gloss ? [el('span', { className: 'word-gloss', text: gloss.value, lang: gloss.language, dir: 'auto' })] : []),
       ...wordLandmarks.map(item => {
@@ -559,6 +563,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
         ?.classList.add('is-phrase-drag-member');
       drag.preview = el('div', { className: 'grid-preview' });
       root.append(drag.preview);
+      root.classList.add('is-attaching');
     }
     const bounds = viewport.getBoundingClientRect();
     if (event.clientX > bounds.right - 24) viewport.scrollLeft += 16;
@@ -589,44 +594,13 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     if (!drag.blockSelection && targetBlock.kind === 'proposition') {
       const slot = drag.row === 0 && SEMANTIC_DROP_SLOTS.find(item => drag.column >= item.column
         && drag.column < item.column + item.width && item.column < model.presentation.columns);
-      const movingLeft = event.clientX - drag.grabX * zoom;
-      const movingTop = event.clientY - drag.grabY * zoom;
-      const movingRight = movingLeft + drag.word.width * CELL * zoom;
-      const movingBottom = movingTop + WORD_HEIGHT * zoom;
+      const port = document.elementFromPoint(event.clientX, event.clientY)?.closest('.attachment-port');
+      const portButton = port?.closest('.canvas-word');
+      const governor = portButton && portButton.dataset.tokenId !== drag.word.id
+        ? targetBlock.words.find(word => word.id === portButton.dataset.tokenId) : null;
+      const inline = port?.dataset.attachmentMode === 'inline';
       const dependencyTargetFor = word => state.project.constituents.find(item => item.tokenIds.length === 1
         && item.tokenIds[0] === word.id)?.id;
-      const governors = targetBlock.words.filter(word => word.id !== drag.word.id && !drag.phraseTokenIds.includes(word.id))
-        .map(word => ({ word, bounds: root.querySelector(`.canvas-word[data-token-id="${CSS.escape(word.id)}"]`)?.getBoundingClientRect() }))
-        .map(item => ({ ...item,
-          distance: item.bounds ? Math.hypot(movingLeft - item.bounds.left, movingTop - item.bounds.top) : Number.POSITIVE_INFINITY,
-          direct: Boolean(item.bounds && movingLeft >= item.bounds.left - 8 && movingLeft <= item.bounds.right + 8
-            && movingTop >= item.bounds.top - 8 && movingTop <= item.bounds.bottom + 8),
-          adjacent: Boolean(item.bounds && movingBottom >= item.bounds.top && movingTop <= item.bounds.bottom
-            && (Math.abs(movingLeft - item.bounds.right) <= 14 || Math.abs(movingRight - item.bounds.left) <= 14)),
-          rowAligned: Boolean(item.bounds && Math.max(0,
-            Math.min(movingBottom, item.bounds.bottom) - Math.max(movingTop, item.bounds.top))
-            >= Math.min(WORD_HEIGHT * zoom, item.bounds.height) * 0.5),
-          sameRow: drag.row === item.word.row,
-          branch: (() => {
-            const targetId = dependencyTargetFor(item.word);
-            const siblingCount = targetId ? (state.project.dependencies ?? []).filter(dependency => dependency.propositionId === targetBlock.id
-              && dependency.targetId === targetId && model.presentation.dependencyModes[dependency.id] !== 'inline').length : 0;
-            return drag.column >= item.word.column && drag.column <= item.word.column + 2
-              && drag.row > item.word.row && drag.row <= item.word.row + siblingCount + 1;
-          })(),
-          beneath: drag.row === item.word.row + 1 && drag.column >= item.word.column - 1
-            && drag.column <= item.word.column + item.word.width + 2 }))
-        .filter(item => item.direct || item.adjacent || item.branch || item.beneath || (!slot && item.distance <= 52))
-        .sort((a, b) => Number(b.direct) - Number(a.direct) || Number(b.adjacent) - Number(a.adjacent)
-          || Number(b.branch) - Number(a.branch) || a.distance - b.distance);
-      // A clearly occupied labeled slot wins over loose/beneath proximity. Only a direct
-      // hit on another word overrides the slot and proposes a word-level dependency.
-      const governorCandidate = slot && !governors[0]?.direct && !governors[0]?.adjacent ? null : governors[0];
-      const governor = governorCandidate?.word;
-      // Horizontal phrase joining requires substantial vertical overlap. Merely
-      // touching a word's lower edge is an indented attachment gesture.
-      const inline = Boolean(governorCandidate?.rowAligned
-        && (governorCandidate.direct || governorCandidate.adjacent || governorCandidate.sameRow));
       if (governor) {
         drag.semanticTarget = { kind: 'dependency', governorTokenId: governor.id, function: 'general',
           mode: inline ? 'inline' : 'indented' };
@@ -644,7 +618,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
           .flatMap(item => state.project.constituents.find(unit => unit.id === item.modifierId)?.tokenIds ?? [])
           .map(id => targetBlock.words.find(word => word.id === id)?.row).filter(Number.isInteger) : [];
         drag.row = inline ? governor.row : Math.max(governor.row + 1, ...(siblingRows.map(row => row + 1)));
-        root.querySelector(`.canvas-word[data-token-id="${CSS.escape(governor.id)}"]`)?.classList.add('is-semantic-target');
+        port.classList.add('is-semantic-target');
       } else if (slot) {
         drag.semanticTarget = slot.kind === 'anchor' ? { kind: 'anchor' } : { kind: 'role', role: slot.role };
         const occupants = targetBlock.words.filter(word => word.id !== drag.word.id && word.row === 0
@@ -658,9 +632,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
       if (drag.semanticTarget) {
         const label = drag.semanticTarget.kind === 'anchor' ? 'Anchor proposition cue'
           : drag.semanticTarget.kind === 'role' ? `Assign ${drag.semanticTarget.role}`
-            : drag.semanticTarget.mode === 'inline'
-              ? `${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text} governs ${drag.word.text}`
-              : `Attach ${drag.word.text} beneath ${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text}`;
+            : `${drag.word.text} modifies ${targetBlock.words.find(word => word.id === drag.semanticTarget.governorTokenId)?.text} · ${drag.semanticTarget.mode}`;
         drag.semanticLabel = positionElement(el('div', { className: 'semantic-snap-preview', text: label }),
           model.gutter + drag.column * CELL, targetBlock.wordY + drag.row * ROW - 22);
         root.append(drag.semanticLabel);
@@ -678,6 +650,7 @@ export function createAnalysisCanvasController({ root, viewport, sizer, onSelect
     root.querySelector('.canvas-block.is-drop-target')?.classList.remove('is-drop-target');
     root.querySelectorAll('.is-semantic-target').forEach(element => element.classList.remove('is-semantic-target'));
     previous.ghost?.remove(); previous.preview?.remove(); previous.semanticLabel?.remove(); previous.button.classList.remove('is-dragging');
+    root.classList.remove('is-attaching');
     if (previous.button.hasPointerCapture(previous.pointerId)) previous.button.releasePointerCapture(previous.pointerId);
     if (!previous.active) return;
     suppressClick = true;
